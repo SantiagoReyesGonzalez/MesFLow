@@ -1,8 +1,10 @@
+import { DEFAULT_GOALS } from '@shared/finance';
 import {
   CreateTemplateSchema,
   PayChecklistSchema,
   UpdateTemplateSchema,
   type ChecklistItem,
+  type GoalsSetting,
   type HouseholdUser,
   type RecurringTemplate,
 } from '@shared/types';
@@ -10,7 +12,28 @@ import { generateId } from '../crypto';
 import { errorResponse, json, parseJsonBody } from '../http';
 import { scheduleAutoBackup } from '../backup';
 
-export async function ensureChecklistForPeriod(env: Env, periodYm: string): Promise<void> {
+async function resolvePlanStartYm(env: Env, provided?: string): Promise<string> {
+  if (provided) return provided;
+  const row = await env.DB.prepare(`SELECT value_json FROM app_settings WHERE key = 'goals' LIMIT 1`).first<{
+    value_json: string;
+  }>();
+  if (!row) return DEFAULT_GOALS.plan_start_ym;
+  try {
+    const parsed = JSON.parse(row.value_json) as Partial<GoalsSetting>;
+    return parsed.plan_start_ym || DEFAULT_GOALS.plan_start_ym;
+  } catch {
+    return DEFAULT_GOALS.plan_start_ym;
+  }
+}
+
+export async function ensureChecklistForPeriod(
+  env: Env,
+  periodYm: string,
+  planStartYm?: string
+): Promise<void> {
+  const startYm = await resolvePlanStartYm(env, planStartYm);
+  if (periodYm < startYm) return;
+
   const templates = await env.DB.prepare(
     `SELECT id, default_amount_cop FROM recurring_templates WHERE is_active = 1`
   ).all<{ id: string; default_amount_cop: number }>();

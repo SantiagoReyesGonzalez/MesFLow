@@ -41,7 +41,8 @@ export async function buildDashboardData(env: Env, periodYm: string): Promise<{
   checklist: ChecklistItem[];
   transactions: TransactionRecord[];
 }> {
-  await ensureChecklistForPeriod(env, periodYm);
+  const goalsSetting = await loadGoalsSetting(env);
+  await ensureChecklistForPeriod(env, periodYm, goalsSetting.plan_start_ym);
   const prevPeriodYm = shiftPeriod(periodYm, -1);
   const historyPeriods = getLastNPeriods(periodYm, 12);
   const startHistoryYm = historyPeriods[0];
@@ -51,7 +52,6 @@ export async function buildDashboardData(env: Env, periodYm: string): Promise<{
     subRes,
     tplRes,
     pocketRes,
-    goalsSetting,
     curTxRes,
     prevTxRes,
     allSavingsRes,
@@ -62,7 +62,6 @@ export async function buildDashboardData(env: Env, periodYm: string): Promise<{
     env.DB.prepare(`SELECT * FROM subcategories ORDER BY category_id, sort_order, name`).all<Subcategory>(),
     env.DB.prepare(`SELECT * FROM recurring_templates ORDER BY sort_order, title`).all<RecurringTemplate>(),
     env.DB.prepare(`SELECT * FROM savings_pockets ORDER BY sort_order, name`).all<SavingsPocket>(),
-    loadGoalsSetting(env),
     env.DB.prepare(`SELECT * FROM transactions WHERE period_ym = ? ORDER BY tx_date DESC, created_at DESC`)
       .bind(periodYm)
       .all<TransactionRecord>(),

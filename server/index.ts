@@ -1,4 +1,4 @@
-import { currentBogotaPeriod } from '@shared/finance';
+import { defaultActivePeriod } from '@shared/finance';
 import { PeriodSchema } from '@shared/types';
 import {
   getDriveStatus,
@@ -52,7 +52,7 @@ import {
 function resolvePeriod(url: URL): string {
   const raw = url.searchParams.get('period');
   if (raw && PeriodSchema.safeParse(raw).success) return raw;
-  return currentBogotaPeriod();
+  return defaultActivePeriod();
 }
 
 export default {

@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue';
-import { currentBogotaPeriod, shiftPeriod } from '@shared/finance';
+import { defaultActivePeriod, shiftPeriod } from '@shared/finance';
 import type {
   BootstrapPayload,
   Category,
@@ -28,7 +28,7 @@ export function useMesFlow() {
   const dialog = useDialog();
 
   const activeTab = ref<ActiveTab>('dashboard');
-  const periodYm = ref<string>(currentBogotaPeriod());
+  const periodYm = ref<string>(defaultActivePeriod());
 
   const user = ref<HouseholdUser | null>(null);
   const driveStatus = ref<DriveStatus>({

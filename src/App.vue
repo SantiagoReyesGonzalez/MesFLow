@@ -13,7 +13,7 @@ import {
   SlidersHorizontal,
   Target,
 } from 'lucide-vue-next';
-import { currentBogotaPeriod, formatPeriodLabel } from '@shared/finance';
+import { defaultActivePeriod, formatPeriodLabel } from '@shared/finance';
 import type { Category, EntryKind, GoalsSetting, Subcategory, TransactionRecord } from '@shared/types';
 import BaseChecklistView from './components/BaseChecklistView.vue';
 import CategoriesView from './components/CategoriesView.vue';
@@ -43,7 +43,8 @@ const navItems: Array<{ id: ActiveTab; label: string; shortLabel: string; subtit
 
 const currentNav = computed(() => navItems.find((n) => n.id === app.activeTab.value) ?? navItems[0]);
 const pendingCount = computed(() => app.checklist.value.filter((i) => i.status === 'pending').length);
-const isCurrentMonth = computed(() => app.periodYm.value === currentBogotaPeriod());
+const defaultPeriod = computed(() => defaultActivePeriod(app.goalsSetting.value.plan_start_ym));
+const isCurrentMonth = computed(() => app.periodYm.value === defaultPeriod.value);
 
 function openNewEntry(kind: EntryKind = 'variable_expense', pocketId: string | null = null) {
   editingTx.value = null;
@@ -342,7 +343,7 @@ onMounted(() => {
             <button
               v-if="!isCurrentMonth"
               type="button"
-              @click="app.setPeriod(currentBogotaPeriod())"
+              @click="app.setPeriod(defaultPeriod)"
               class="hidden sm:inline-flex px-3 py-2 rounded-xl bg-white border border-[#E2E5EA] hover:border-[#CBD2DC] text-xs font-semibold text-[#4A525D]"
             >
               Hoy

@@ -5,6 +5,7 @@ import {
   computeCategoryLeaks,
   computeGoalsAndPockets,
   computeMonthSummary,
+  defaultActivePeriod,
   generateMovementsCsv,
   shiftPeriod,
 } from '../shared/finance';
@@ -65,6 +66,12 @@ describe('MesFlow shared finance calculations', () => {
     expect(shiftPeriod('2027-01', -1)).toBe('2026-12');
     expect(shiftPeriod('2026-12', 1)).toBe('2027-01');
     expect(shiftPeriod('2027-03', 12)).toBe('2028-03');
+  });
+
+  it('defaults active period to plan_start_ym when today is before plan start', () => {
+    expect(defaultActivePeriod('2027-01', '2026-12')).toBe('2027-01');
+    expect(defaultActivePeriod('2027-01', '2027-01')).toBe('2027-01');
+    expect(defaultActivePeriod('2027-01', '2027-05')).toBe('2027-05');
   });
 
   it('computes Semáforo del Mes accurately without double-counting paid checklist bills', () => {

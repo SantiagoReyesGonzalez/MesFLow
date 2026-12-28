@@ -64,6 +64,18 @@ export function currentBogotaPeriod(): string {
   return currentBogotaDate().slice(0, 7);
 }
 
+/**
+ * Returns the default month MesFlow should open on:
+ * if today is still before `plan_start_ym` (e.g. late Dec 2026 before Jan 2027),
+ * open directly on `plan_start_ym`; otherwise open on the current Bogotá month.
+ */
+export function defaultActivePeriod(
+  planStartYm = DEFAULT_GOALS.plan_start_ym,
+  currentPeriod = currentBogotaPeriod()
+): string {
+  return currentPeriod < planStartYm ? planStartYm : currentPeriod;
+}
+
 export function formatCop(amount: number): string {
   const rounded = Math.round(amount);
   const abs = Math.abs(rounded);
