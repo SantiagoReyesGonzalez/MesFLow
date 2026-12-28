@@ -172,6 +172,7 @@ export function useMesFlow() {
     kind: Category['kind'];
     color: string;
     monthly_budget_cop: number | null;
+    force?: boolean;
   }): Promise<Category | null> {
     busy.value = true;
     try {
@@ -198,6 +199,7 @@ export function useMesFlow() {
     category_id: string;
     name: string;
     monthly_budget_cop: number | null;
+    force?: boolean;
   }): Promise<Subcategory | null> {
     busy.value = true;
     try {

@@ -1,26 +1,24 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import {
+  AlertTriangle,
   Archive,
   FolderPlus,
   Pencil,
   Plus,
   Repeat,
   Search,
+  ShieldAlert,
   Sparkles,
   Tag,
   Trash2,
   X,
 } from 'lucide-vue-next';
 import { formatCop } from '@shared/finance';
+import { findSpellingDuplicates, smartMatchList } from '@shared/fuzzy';
 import type { Category, EntryKind, RecurringTemplate, Subcategory } from '@shared/types';
 import { useDialog } from '../composables/useDialog';
-import {
-  CATEGORY_COLOR_SWATCHES,
-  formatCopInput,
-  normalizeSearchText,
-  parseCopInput,
-} from '../lib/api';
+import { CATEGORY_COLOR_SWATCHES, formatCopInput, parseCopInput } from '../lib/api';
 
 const dialog = useDialog();
 
@@ -32,15 +30,15 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  (e: 'create-category', payload: { name: string; kind: EntryKind; color: string; monthly_budget_cop: number | null }): void;
+  (e: 'create-category', payload: { name: string; kind: EntryKind; color: string; monthly_budget_cop: number | null; force?: boolean }): void;
   (e: 'update-category', id: string, payload: Partial<Category>): void;
-  (e: 'create-subcategory', payload: { category_id: string; name: string; monthly_budget_cop: number | null }): void;
+  (e: 'create-subcategory', payload: { category_id: string; name: string; monthly_budget_cop: number | null; force?: boolean }): void;
   (e: 'update-subcategory', id: string, payload: Partial<Subcategory>): void;
   (e: 'create-template', payload: { category_id: string; subcategory_id: string | null; title: string; default_amount_cop: number; due_day: number }): void;
   (e: 'delete-template', id: string): void;
 }>();
 
-// Smart Search + Quick Create state
+// Smart Fuzzy Search + Quick Create state
 const searchQuery = ref('');
 const kindFilter = ref<'all' | EntryKind>('all');
 const showFullCreateForm = ref(false);
@@ -72,54 +70,18 @@ const activeSubcategories = computed(() => props.subcategories.filter((s) => s.i
 const baseCategories = computed(() => activeCategories.value.filter((c) => c.kind === 'base_expense'));
 const activeTemplates = computed(() => props.templates.filter((t) => t.is_active === 1));
 
-const normalizedQuery = computed(() => normalizeSearchText(searchQuery.value));
+const searchTrimmed = computed(() => searchQuery.value.trim());
 
-const hasExactMatch = computed(() => {
-  const q = normalizedQuery.value;
-  if (!q) return true;
-  const catHit = activeCategories.value.some((c) => normalizeSearchText(c.name) === q);
-  const subHit = activeSubcategories.value.some((s) => normalizeSearchText(s.name) === q);
-  return catHit || subHit;
+// Fuzzy match IDs across categories and subcategories (handles Spanish typos & phonetics!)
+const matchedCategoryIds = computed(() => {
+  if (!searchTrimmed.value) return new Set<string>();
+  return new Set(smartMatchList(searchTrimmed.value, activeCategories.value, (c) => c.name).map((m) => m.item.id));
 });
 
-const showQuickCreateBanner = computed(() => normalizedQuery.value.length >= 2 && !hasExactMatch.value);
-
-const groupedSections = computed(() => {
-  const sections: Array<{ kind: EntryKind; title: string; subtitle: string }> = [
-    { kind: 'base_expense', title: 'Gastos Base (Fijos / Esenciales)', subtitle: 'Servicios, mercado, hijos, universidad y transporte' },
-    { kind: 'variable_expense', title: 'Gastos Variables / Fugas', subtitle: 'Domicilios, salidas y gustos con topes mensuales' },
-    { kind: 'income', title: 'Ingresos del Hogar', subtitle: 'Sueldos, primas, cesantías y extras' },
-    { kind: 'savings', title: 'Ahorros', subtitle: 'Abonos hacia bolsillos y patrimonio' },
-  ];
-  const q = normalizedQuery.value;
-  return sections
-    .filter((s) => kindFilter.value === 'all' || s.kind === kindFilter.value)
-    .map((s) => {
-      const items = activeCategories.value.filter((c) => {
-        if (c.kind !== s.kind) return false;
-        if (!q) return true;
-        if (normalizeSearchText(c.name).includes(q)) return true;
-        return activeSubcategories.value.some(
-          (sub) => sub.category_id === c.id && normalizeSearchText(sub.name).includes(q)
-        );
-      });
-      return { ...s, items };
-    })
-    .filter((s) => !q || s.items.length > 0);
+const matchedSubcategoryIds = computed(() => {
+  if (!searchTrimmed.value) return new Set<string>();
+  return new Set(smartMatchList(searchTrimmed.value, activeSubcategories.value, (s) => s.name).map((m) => m.item.id));
 });
-
-const totalVisibleCategories = computed(() =>
-  groupedSections.value.reduce((acc, s) => acc + s.items.length, 0)
-);
-
-const tplSubOptions = computed(() =>
-  activeSubcategories.value.filter((s) => s.category_id === (tplCategoryId.value || baseCategories.value[0]?.id))
-);
-
-function isSubHighlighted(sub: Subcategory): boolean {
-  const q = normalizedQuery.value;
-  return Boolean(q) && normalizeSearchText(sub.name).includes(q);
-}
 
 const selectedQuickParentId = computed({
   get: () => quickParentCatId.value || activeCategories.value[0]?.id || '',
@@ -128,17 +90,101 @@ const selectedQuickParentId = computed({
   },
 });
 
-function submitQuickCreate() {
-  const name = searchQuery.value.trim();
-  if (name.length < 2) return;
-  const budgetVal = parseCopInput(quickBudget.value);
+const effectiveQuickKind = computed<EntryKind>(() =>
+  kindFilter.value === 'all' ? quickKind.value : kindFilter.value
+);
 
+// Duplicate validation for Quick-Create from Search
+const quickDupCheck = computed(() => {
+  if (searchTrimmed.value.length < 2) return { strict: null, similar: [] };
+  if (quickTab.value === 'category') {
+    const scope = activeCategories.value.filter((c) => c.kind === effectiveQuickKind.value);
+    return findSpellingDuplicates(searchTrimmed.value, scope, (c) => c.name);
+  }
+  const scope = activeSubcategories.value.filter((s) => s.category_id === selectedQuickParentId.value);
+  return findSpellingDuplicates(searchTrimmed.value, scope, (s) => s.name);
+});
+
+// Live spelling duplicate check for the full "+ Nueva categoría" form
+const newCatDupCheck = computed(() => {
+  if (newCatName.value.trim().length < 2) return { strict: null, similar: [] };
+  const scope = activeCategories.value.filter((c) => c.kind === newCatKind.value);
+  return findSpellingDuplicates(newCatName.value.trim(), scope, (c) => c.name);
+});
+
+const groupedSections = computed(() => {
+  const sections: Array<{ kind: EntryKind; title: string; subtitle: string }> = [
+    { kind: 'base_expense', title: 'Gastos Base (Fijos / Esenciales)', subtitle: 'Servicios, mercado, hijos, universidad y transporte' },
+    { kind: 'variable_expense', title: 'Gastos Variables / Fugas', subtitle: 'Domicilios, salidas y gustos con topes mensuales' },
+    { kind: 'income', title: 'Ingresos del Hogar', subtitle: 'Sueldos, primas, cesantías y extras' },
+    { kind: 'savings', title: 'Ahorros', subtitle: 'Abonos hacia bolsillos y patrimonio' },
+  ];
+  const hasQuery = Boolean(searchTrimmed.value);
+  return sections
+    .filter((s) => kindFilter.value === 'all' || s.kind === kindFilter.value)
+    .map((s) => {
+      const items = activeCategories.value.filter((c) => {
+        if (c.kind !== s.kind) return false;
+        if (!hasQuery) return true;
+        if (matchedCategoryIds.value.has(c.id)) return true;
+        return activeSubcategories.value.some(
+          (sub) => sub.category_id === c.id && matchedSubcategoryIds.value.has(sub.id)
+        );
+      });
+      return { ...s, items };
+    })
+    .filter((s) => !hasQuery || s.items.length > 0);
+});
+
+const totalVisibleCategories = computed(() =>
+  groupedSections.value.reduce((acc, s) => acc + s.items.length, 0)
+);
+
+// Show the bottom-of-results Quick-Create panel whenever user searches >= 2 chars
+const showQuickCreateAtBottom = computed(() => searchTrimmed.value.length >= 2);
+
+const tplSubOptions = computed(() =>
+  activeSubcategories.value.filter((s) => s.category_id === (tplCategoryId.value || baseCategories.value[0]?.id))
+);
+
+function isSubHighlighted(sub: Subcategory): boolean {
+  return Boolean(searchTrimmed.value) && matchedSubcategoryIds.value.has(sub.id);
+}
+
+async function submitQuickCreate(force = false) {
+  const name = searchTrimmed.value;
+  if (name.length < 2) return;
+  if (quickDupCheck.value.strict) {
+    await dialog.alert({
+      title: 'Categoría duplicada por ortografía',
+      description: `Ya existe "${quickDupCheck.value.strict.name}". Para mantener tus reportes limpios no creamos duplicados con faltas ortográficas.`,
+      highlight: quickDupCheck.value.strict.name,
+      tone: 'warning',
+    });
+    return;
+  }
+  if (!force && quickDupCheck.value.similar.length > 0) {
+    const ok = await dialog.confirm({
+      title: 'Nombre muy parecido encontrado',
+      description: `Ya tienes "${quickDupCheck.value.similar[0].name}". ¿Seguro que quieres crear "${name}" como un elemento distinto?`,
+      highlight: `Existente: ${quickDupCheck.value.similar[0].name}`,
+      highlightSub: `Nuevo: ${name}`,
+      confirmText: 'Sí, crear de todas formas',
+      cancelText: 'Cancelar y usar la existente',
+      tone: 'warning',
+    });
+    if (!ok) return;
+    force = true;
+  }
+
+  const budgetVal = parseCopInput(quickBudget.value);
   if (quickTab.value === 'category') {
     emit('create-category', {
       name,
-      kind: kindFilter.value === 'all' ? quickKind.value : kindFilter.value,
+      kind: effectiveQuickKind.value,
       color: quickColor.value,
       monthly_budget_cop: budgetVal > 0 ? budgetVal : null,
+      force,
     });
   } else {
     const targetCatId = selectedQuickParentId.value;
@@ -147,34 +193,85 @@ function submitQuickCreate() {
       category_id: targetCatId,
       name,
       monthly_budget_cop: budgetVal > 0 ? budgetVal : null,
+      force,
     });
   }
   searchQuery.value = '';
   quickBudget.value = '';
 }
 
-function submitCategory() {
-  if (newCatName.value.trim().length < 2) return;
+async function submitCategory() {
+  const name = newCatName.value.trim();
+  if (name.length < 2) return;
+  if (newCatDupCheck.value.strict) {
+    await dialog.alert({
+      title: 'Categoría duplicada por ortografía',
+      description: `Ya existe "${newCatDupCheck.value.strict.name}". Evitamos duplicados por tildes o errores de escritura.`,
+      highlight: newCatDupCheck.value.strict.name,
+      tone: 'warning',
+    });
+    return;
+  }
+  let force = false;
+  if (newCatDupCheck.value.similar.length > 0) {
+    const ok = await dialog.confirm({
+      title: 'Existe una categoría muy parecida',
+      description: `Ya tienes "${newCatDupCheck.value.similar[0].name}". ¿Seguro que deseas crear "${name}" aparte?`,
+      highlight: newCatDupCheck.value.similar[0].name,
+      confirmText: 'Sí, crear aparte',
+      tone: 'warning',
+    });
+    if (!ok) return;
+    force = true;
+  }
+
   const budgetVal = parseCopInput(newCatBudget.value);
   emit('create-category', {
-    name: newCatName.value.trim(),
+    name,
     kind: newCatKind.value,
     color: newCatColor.value,
     monthly_budget_cop: budgetVal > 0 ? budgetVal : null,
+    force,
   });
   newCatName.value = '';
   newCatBudget.value = '';
   showFullCreateForm.value = false;
 }
 
-function submitSubcategory(catId: string) {
+async function submitSubcategory(catId: string) {
   const name = (subDraftName.value[catId] ?? '').trim();
   if (name.length < 2) return;
+
+  const existingInCat = activeSubcategories.value.filter((s) => s.category_id === catId);
+  const dup = findSpellingDuplicates(name, existingInCat, (s) => s.name);
+  if (dup.strict) {
+    await dialog.alert({
+      title: 'Subcategoría duplicada por ortografía',
+      description: `Ya existe "${dup.strict.name}" en esta categoría. Evitamos duplicados por tildes o errores de escritura.`,
+      highlight: dup.strict.name,
+      tone: 'warning',
+    });
+    return;
+  }
+  let force = false;
+  if (dup.similar.length > 0) {
+    const ok = await dialog.confirm({
+      title: 'Existe una subcategoría muy parecida',
+      description: `Ya existe "${dup.similar[0].name}" en esta categoría. ¿Seguro que quieres agregar "${name}"?`,
+      highlight: dup.similar[0].name,
+      confirmText: 'Sí, agregar igual',
+      tone: 'warning',
+    });
+    if (!ok) return;
+    force = true;
+  }
+
   const budgetVal = parseCopInput(subDraftBudget.value[catId] ?? '');
   emit('create-subcategory', {
     category_id: catId,
     name,
     monthly_budget_cop: budgetVal > 0 ? budgetVal : null,
+    force,
   });
   subDraftName.value[catId] = '';
   subDraftBudget.value[catId] = '';
@@ -238,9 +335,9 @@ function submitTemplate() {
 
 <template>
   <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-    <!-- Left 8 Cols: Smart Search + Instant Quick-Create + Grouped Categories -->
+    <!-- Left 8 Cols: Smart Search + Grouped Categories + Bottom Quick-Create -->
     <div class="xl:col-span-8 space-y-5">
-      <!-- Unified Smart Search & Quick-Create Bar -->
+      <!-- Unified Smart Fuzzy Search Bar -->
       <section class="mf-card p-5 space-y-4">
         <div class="flex flex-wrap items-center gap-2.5">
           <div class="relative flex-1 min-w-[240px]">
@@ -248,7 +345,7 @@ function submitTemplate() {
             <input
               type="text"
               v-model="searchQuery"
-              placeholder="Buscar categoría o subcategoría... (si no existe, créala aquí mismo)"
+              placeholder="Buscar categoría o subcategoría (tolera errores de ortografía)..."
               class="w-full pl-10 pr-9 py-2.5 text-sm bg-[#F8F9FB] border border-[#E2E5EA] rounded-xl focus:outline-none focus:bg-white focus:border-[#FF692D] focus:ring-2 focus:ring-[#FF692D]/15 transition"
             />
             <button
@@ -302,106 +399,7 @@ function submitTemplate() {
           </span>
         </div>
 
-        <!-- Instant Quick-Create Card when search term doesn't exist yet -->
-        <div
-          v-if="showQuickCreateBanner"
-          class="rounded-2xl bg-[#FFF6F2] border border-[#FFD4C2] p-4 space-y-3"
-        >
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2 text-xs font-bold text-[#C94412]">
-              <Sparkles class="w-4 h-4 shrink-0" />
-              <span>No existe "{{ searchQuery.trim() }}" aún. Créala rápido:</span>
-            </div>
-            <div class="inline-flex bg-white p-0.5 rounded-lg border border-[#FFE0D1] text-xs font-semibold">
-              <button
-                type="button"
-                @click="quickTab = 'category'"
-                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md transition"
-                :class="quickTab === 'category' ? 'bg-[#FF692D] text-white shadow-2xs' : 'text-[#5A626E] hover:text-[#191C1F]'"
-              >
-                <FolderPlus class="w-3.5 h-3.5" /> Como categoría
-              </button>
-              <button
-                type="button"
-                @click="quickTab = 'subcategory'"
-                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md transition"
-                :class="quickTab === 'subcategory' ? 'bg-[#191C1F] text-white shadow-2xs' : 'text-[#5A626E] hover:text-[#191C1F]'"
-              >
-                <Tag class="w-3.5 h-3.5" /> Como subcategoría
-              </button>
-            </div>
-          </div>
-
-          <form @submit.prevent="submitQuickCreate" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-            <template v-if="quickTab === 'category'">
-              <select
-                v-model="quickKind"
-                class="sm:col-span-4 px-3 py-2 text-xs font-semibold bg-white border border-[#E2E5EA] rounded-xl"
-              >
-                <option value="variable_expense">Gasto Variable</option>
-                <option value="base_expense">Gasto Base</option>
-                <option value="income">Ingreso</option>
-                <option value="savings">Ahorro</option>
-              </select>
-              <input
-                type="text"
-                inputmode="numeric"
-                :value="quickBudget"
-                @input="quickBudget = formatCopInput(($event.target as HTMLInputElement).value)"
-                placeholder="Tope mensual (opc.)"
-                class="sm:col-span-4 px-3 py-2 text-xs bg-white border border-[#E2E5EA] rounded-xl tabular-nums"
-              />
-              <button
-                type="submit"
-                :disabled="props.busy"
-                class="mf-btn-primary sm:col-span-4 px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5"
-              >
-                <Plus class="w-3.5 h-3.5" /> Crear "{{ searchQuery.trim() }}"
-              </button>
-
-              <div class="sm:col-span-12 flex items-center gap-2 pt-0.5">
-                <span class="text-[11px] font-semibold text-[#7A828E]">Color:</span>
-                <button
-                  v-for="sw in CATEGORY_COLOR_SWATCHES"
-                  :key="sw"
-                  type="button"
-                  @click="quickColor = sw"
-                  class="w-5 h-5 rounded-full transition-transform hover:scale-110"
-                  :class="quickColor === sw ? 'ring-2 ring-offset-1 ring-[#191C1F] scale-110' : ''"
-                  :style="{ backgroundColor: sw }"
-                />
-              </div>
-            </template>
-
-            <template v-else>
-              <select
-                v-model="selectedQuickParentId"
-                class="sm:col-span-5 px-3 py-2 text-xs font-semibold bg-white border border-[#E2E5EA] rounded-xl"
-              >
-                <option v-for="c in activeCategories" :key="c.id" :value="c.id">
-                  Dentro de: {{ c.name }}
-                </option>
-              </select>
-              <input
-                type="text"
-                inputmode="numeric"
-                :value="quickBudget"
-                @input="quickBudget = formatCopInput(($event.target as HTMLInputElement).value)"
-                placeholder="Tope mensual (opc.)"
-                class="sm:col-span-3 px-3 py-2 text-xs bg-white border border-[#E2E5EA] rounded-xl tabular-nums"
-              />
-              <button
-                type="submit"
-                :disabled="props.busy"
-                class="mf-btn-dark sm:col-span-4 px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5"
-              >
-                <Plus class="w-3.5 h-3.5" /> Añadir subcategoría
-              </button>
-            </template>
-          </form>
-        </div>
-
-        <!-- Optional Full Create Category Form -->
+        <!-- Optional Full Create Category Form with Live Spelling Guard -->
         <form
           v-if="showFullCreateForm"
           @submit.prevent="submitCategory"
@@ -430,12 +428,22 @@ function submitTemplate() {
             />
             <button
               type="submit"
-              :disabled="props.busy || newCatName.trim().length < 2"
+              :disabled="props.busy || newCatName.trim().length < 2 || Boolean(newCatDupCheck.strict)"
               class="mf-btn-primary sm:col-span-2 px-3 py-2 rounded-xl text-xs font-bold disabled:opacity-40"
             >
               Crear
             </button>
           </div>
+
+          <div v-if="newCatDupCheck.strict" class="flex items-center gap-2 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+            <ShieldAlert class="w-4 h-4 shrink-0" />
+            <span>Ya existe <strong>"{{ newCatDupCheck.strict.name }}"</strong>. Evitamos duplicados por ortografía.</span>
+          </div>
+          <div v-else-if="newCatDupCheck.similar.length > 0" class="flex items-center gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+            <AlertTriangle class="w-4 h-4 shrink-0 text-amber-600" />
+            <span>Muy parecida a <strong>"{{ newCatDupCheck.similar[0].name }}"</strong>. Verifica que no sea un duplicado.</span>
+          </div>
+
           <div class="flex items-center gap-2">
             <span class="text-[11px] font-semibold text-[#7A828E]">Color:</span>
             <button
@@ -450,14 +458,6 @@ function submitTemplate() {
           </div>
         </form>
       </section>
-
-      <!-- Empty search state (if nothing matches & query < 2 chars, otherwise banner handles it) -->
-      <div
-        v-if="groupedSections.length === 0 && !showQuickCreateBanner"
-        class="mf-card p-8 text-center text-xs text-[#7A828E]"
-      >
-        No hay categorías que coincidan con "{{ searchQuery }}". Escribe al menos 2 letras para crearla de una vez.
-      </div>
 
       <!-- Grouped Category Cards -->
       <section v-for="sec in groupedSections" :key="sec.kind" class="mf-card overflow-hidden">
@@ -548,6 +548,126 @@ function submitTemplate() {
             </form>
           </div>
         </div>
+      </section>
+
+      <!-- Bottom-of-Search Quick-Create Panel (with Spelling Duplicate Guard) -->
+      <section
+        v-if="showQuickCreateAtBottom"
+        class="mf-card p-5 space-y-3 border-[#FFD4C2] bg-[#FFF9F6]"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 text-xs font-bold text-[#C94412]">
+            <Sparkles class="w-4 h-4 shrink-0" />
+            <span>
+              {{
+                totalVisibleCategories === 0
+                  ? `No encontramos "${searchTrimmed}". Agrégala aquí:`
+                  : `¿No es ninguna de las anteriores? Agrega "${searchTrimmed}":`
+              }}
+            </span>
+          </div>
+          <div class="inline-flex bg-white p-0.5 rounded-lg border border-[#FFE0D1] text-xs font-semibold">
+            <button
+              type="button"
+              @click="quickTab = 'category'"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md transition"
+              :class="quickTab === 'category' ? 'bg-[#FF692D] text-white shadow-2xs' : 'text-[#5A626E] hover:text-[#191C1F]'"
+            >
+              <FolderPlus class="w-3.5 h-3.5" /> Como categoría
+            </button>
+            <button
+              type="button"
+              @click="quickTab = 'subcategory'"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md transition"
+              :class="quickTab === 'subcategory' ? 'bg-[#191C1F] text-white shadow-2xs' : 'text-[#5A626E] hover:text-[#191C1F]'"
+            >
+              <Tag class="w-3.5 h-3.5" /> Como subcategoría
+            </button>
+          </div>
+        </div>
+
+        <!-- Spelling Guard inside Quick-Create -->
+        <div v-if="quickDupCheck.strict" class="flex items-center gap-2 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5">
+          <ShieldAlert class="w-4 h-4 shrink-0" />
+          <span>
+            Ya existe <strong>"{{ quickDupCheck.strict.name }}"</strong>. Evitamos agregar duplicados por ortografía.
+          </span>
+        </div>
+
+        <template v-else>
+          <div v-if="quickDupCheck.similar.length > 0" class="flex items-center gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2">
+            <AlertTriangle class="w-4 h-4 shrink-0 text-amber-600" />
+            <span>Se parece mucho a <strong>"{{ quickDupCheck.similar[0].name }}"</strong>. Revisa arriba antes de crear una nueva.</span>
+          </div>
+
+          <form @submit.prevent="submitQuickCreate(false)" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+            <template v-if="quickTab === 'category'">
+              <select
+                v-model="quickKind"
+                class="sm:col-span-4 px-3 py-2 text-xs font-semibold bg-white border border-[#E2E5EA] rounded-xl"
+              >
+                <option value="variable_expense">Gasto Variable</option>
+                <option value="base_expense">Gasto Base</option>
+                <option value="income">Ingreso</option>
+                <option value="savings">Ahorro</option>
+              </select>
+              <input
+                type="text"
+                inputmode="numeric"
+                :value="quickBudget"
+                @input="quickBudget = formatCopInput(($event.target as HTMLInputElement).value)"
+                placeholder="Tope mensual (opc.)"
+                class="sm:col-span-4 px-3 py-2 text-xs bg-white border border-[#E2E5EA] rounded-xl tabular-nums"
+              />
+              <button
+                type="submit"
+                :disabled="props.busy"
+                class="mf-btn-primary sm:col-span-4 px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5"
+              >
+                <Plus class="w-3.5 h-3.5" /> Agregar "{{ searchTrimmed }}"
+              </button>
+
+              <div class="sm:col-span-12 flex items-center gap-2 pt-0.5">
+                <span class="text-[11px] font-semibold text-[#7A828E]">Color:</span>
+                <button
+                  v-for="sw in CATEGORY_COLOR_SWATCHES"
+                  :key="sw"
+                  type="button"
+                  @click="quickColor = sw"
+                  class="w-5 h-5 rounded-full transition-transform hover:scale-110"
+                  :class="quickColor === sw ? 'ring-2 ring-offset-1 ring-[#191C1F] scale-110' : ''"
+                  :style="{ backgroundColor: sw }"
+                />
+              </div>
+            </template>
+
+            <template v-else>
+              <select
+                v-model="selectedQuickParentId"
+                class="sm:col-span-5 px-3 py-2 text-xs font-semibold bg-white border border-[#E2E5EA] rounded-xl"
+              >
+                <option v-for="c in activeCategories" :key="c.id" :value="c.id">
+                  Dentro de: {{ c.name }}
+                </option>
+              </select>
+              <input
+                type="text"
+                inputmode="numeric"
+                :value="quickBudget"
+                @input="quickBudget = formatCopInput(($event.target as HTMLInputElement).value)"
+                placeholder="Tope mensual (opc.)"
+                class="sm:col-span-3 px-3 py-2 text-xs bg-white border border-[#E2E5EA] rounded-xl tabular-nums"
+              />
+              <button
+                type="submit"
+                :disabled="props.busy"
+                class="mf-btn-dark sm:col-span-4 px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5"
+              >
+                <Plus class="w-3.5 h-3.5" /> Agregar subcategoría
+              </button>
+            </template>
+          </form>
+        </template>
       </section>
     </div>
 

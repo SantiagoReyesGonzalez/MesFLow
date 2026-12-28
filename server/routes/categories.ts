@@ -1,3 +1,4 @@
+import { findSpellingDuplicates } from '@shared/fuzzy';
 import {
   CreateCategorySchema,
   CreateSubcategorySchema,
@@ -18,6 +19,35 @@ export async function handleCreateCategory(
   const parsed = await parseJsonBody(request, CreateCategorySchema);
   if (!parsed.ok) return parsed.response;
   const d = parsed.data;
+
+  // Spelling & phonetic duplicate validation against active categories of the same kind
+  const existingCats = await env.DB.prepare(
+    `SELECT id, name FROM categories WHERE kind = ? AND is_archived = 0`
+  )
+    .bind(d.kind)
+    .all<{ id: string; name: string }>();
+
+  const dupCheck = findSpellingDuplicates(d.name, existingCats.results, (c) => c.name);
+  if (dupCheck.strict) {
+    return json(
+      {
+        error: `Ya existe una categoría casi igual: "${dupCheck.strict.name}". Evitamos duplicados por ortografía.`,
+        duplicate: dupCheck.strict,
+      },
+      409
+    );
+  }
+  if (!d.force && dupCheck.similar.length > 0) {
+    return json(
+      {
+        error: `Existe una categoría muy parecida: "${dupCheck.similar[0].name}". Confirma si realmente quieres crear otra.`,
+        duplicate: dupCheck.similar[0],
+        canForce: true,
+      },
+      409
+    );
+  }
+
   const id = generateId('cat');
 
   await env.DB.prepare(
@@ -78,6 +108,34 @@ export async function handleCreateSubcategory(
 
   const cat = await env.DB.prepare(`SELECT id FROM categories WHERE id = ?`).bind(d.category_id).first();
   if (!cat) return errorResponse('La categoría padre no existe.', 404);
+
+  // Spelling & phonetic duplicate validation against active subcategories in this category
+  const existingSubs = await env.DB.prepare(
+    `SELECT id, name FROM subcategories WHERE category_id = ? AND is_archived = 0`
+  )
+    .bind(d.category_id)
+    .all<{ id: string; name: string }>();
+
+  const dupCheck = findSpellingDuplicates(d.name, existingSubs.results, (s) => s.name);
+  if (dupCheck.strict) {
+    return json(
+      {
+        error: `Ya existe una subcategoría casi igual: "${dupCheck.strict.name}". Evitamos duplicados por ortografía.`,
+        duplicate: dupCheck.strict,
+      },
+      409
+    );
+  }
+  if (!d.force && dupCheck.similar.length > 0) {
+    return json(
+      {
+        error: `Existe una subcategoría muy parecida: "${dupCheck.similar[0].name}". Confirma si realmente quieres crear otra.`,
+        duplicate: dupCheck.similar[0],
+        canForce: true,
+      },
+      409
+    );
+  }
 
   const id = generateId('sub');
   await env.DB.prepare(

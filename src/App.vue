@@ -115,7 +115,7 @@ async function handleSkipChecklist(id: string) {
   );
 }
 
-async function handleCreateCategory(payload: { name: string; kind: EntryKind; color: string; monthly_budget_cop: number | null }) {
+async function handleCreateCategory(payload: { name: string; kind: EntryKind; color: string; monthly_budget_cop: number | null; force?: boolean }) {
   await app.runAction(() => apiRequest('/api/categories', { method: 'POST', body: JSON.stringify(payload) }), 'Categoría creada');
 }
 
@@ -126,7 +126,7 @@ async function handleUpdateCategory(id: string, payload: Partial<Category>) {
   );
 }
 
-async function handleCreateSubcategory(payload: { category_id: string; name: string; monthly_budget_cop: number | null }) {
+async function handleCreateSubcategory(payload: { category_id: string; name: string; monthly_budget_cop: number | null; force?: boolean }) {
   await app.runAction(() => apiRequest('/api/subcategories', { method: 'POST', body: JSON.stringify(payload) }), 'Subcategoría agregada');
 }
 

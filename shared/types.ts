@@ -255,6 +255,7 @@ export const CreateCategorySchema = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().default('#3b82f6'),
   monthly_budget_cop: CopAmountSchema.nullable().optional(),
   sort_order: z.number().int().optional().default(500),
+  force: z.boolean().optional().default(false),
 });
 
 export const UpdateCategorySchema = z.object({
@@ -272,6 +273,7 @@ export const CreateSubcategorySchema = z.object({
   name: z.string().min(2).max(80),
   monthly_budget_cop: CopAmountSchema.nullable().optional(),
   sort_order: z.number().int().optional().default(100),
+  force: z.boolean().optional().default(false),
 });
 
 export const UpdateSubcategorySchema = z.object({
