@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Archive, FolderPlus, Plus, Repeat, Trash2 } from 'lucide-vue-next';
+import { Archive, FolderPlus, Pencil, Plus, Repeat, Trash2 } from 'lucide-vue-next';
 import { formatCop } from '@shared/finance';
 import type { Category, EntryKind, RecurringTemplate, Subcategory } from '@shared/types';
 import { useDialog } from '../composables/useDialog';
@@ -176,7 +176,7 @@ function submitTemplate() {
             <button
               type="submit"
               :disabled="props.busy"
-              class="flex-1 px-3 py-2 bg-[#FF692D] hover:bg-[#EA581C] text-white rounded-xl text-xs font-bold transition"
+              class="mf-btn-primary flex-1 px-3 py-2 rounded-xl text-xs font-bold"
             >
               Crear
             </button>
@@ -191,7 +191,7 @@ function submitTemplate() {
         </div>
 
         <div class="divide-y divide-[#EFEFF2]">
-          <div v-for="cat in sec.items" :key="cat.id" class="p-4 sm:px-5 space-y-3">
+          <div v-for="cat in sec.items" :key="cat.id" class="p-4 sm:px-5 space-y-3 hover:bg-[#FAFBFD] transition-colors duration-150">
             <div class="flex items-center justify-between gap-2 flex-wrap">
               <div class="flex items-center gap-2.5">
                 <span class="w-3 h-3 rounded-full" :style="{ backgroundColor: cat.color }" />
@@ -202,15 +202,16 @@ function submitTemplate() {
                   v-if="cat.kind === 'base_expense' || cat.kind === 'variable_expense'"
                   type="button"
                   @click="editCatBudget(cat)"
-                  class="text-xs font-semibold px-3 py-1 rounded-lg bg-[#F8F9FB] border border-[#E2E5EA] hover:border-[#191C1F] text-[#191C1F] tabular-nums transition"
+                  class="group inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#F8F9FB] border border-[#E2E5EA] hover:border-[#FF692D] hover:bg-[#FFF5F0] hover:text-[#D94E18] text-[#191C1F] tabular-nums transition-all duration-150 hover:shadow-2xs active:scale-[0.98]"
                 >
-                  Tope: {{ cat.monthly_budget_cop ? formatCop(cat.monthly_budget_cop) : 'Sin tope' }}
+                  <span>Tope: {{ cat.monthly_budget_cop ? formatCop(cat.monthly_budget_cop) : 'Sin tope' }}</span>
+                  <Pencil class="w-3 h-3 text-[#9AA2AE] group-hover:text-[#FF692D] transition-colors" />
                 </button>
                 <button
                   type="button"
                   @click="confirmArchiveCategory(cat)"
                   title="Archivar (conserva historial)"
-                  class="p-1.5 text-[#9AA2AE] hover:text-rose-600 rounded-lg"
+                  class="p-1.5 text-[#9AA2AE] hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all duration-150 active:scale-95"
                 >
                   <Archive class="w-4 h-4" />
                 </button>
@@ -221,7 +222,7 @@ function submitTemplate() {
               <span
                 v-for="sub in props.subcategories.filter((s) => s.category_id === cat.id && s.is_archived === 0)"
                 :key="sub.id"
-                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs bg-[#F6F7F9] border border-[#E6E8EC] text-[#4A525D]"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs bg-[#F6F7F9] hover:bg-white border border-[#E6E8EC] hover:border-[#CFD5DF] text-[#4A525D] transition-colors"
               >
                 {{ sub.name }}
                 <span v-if="sub.monthly_budget_cop" class="text-[10px] text-[#8A929E] tabular-nums">
@@ -230,7 +231,7 @@ function submitTemplate() {
                 <button
                   type="button"
                   @click="emit('update-subcategory', sub.id, { is_archived: 1 })"
-                  class="text-[#9AA2AE] hover:text-rose-600 font-bold"
+                  class="w-4 h-4 rounded-full inline-flex items-center justify-center text-[#9AA2AE] hover:text-rose-600 hover:bg-rose-50 font-bold transition-colors"
                   title="Archivar subcategoría"
                 >
                   ×
@@ -243,7 +244,7 @@ function submitTemplate() {
                 type="text"
                 v-model="subDraftName[cat.id]"
                 placeholder="Agregar subcategoría..."
-                class="flex-1 px-3 py-1.5 text-xs bg-[#F8F9FB] border border-[#E2E5EA] rounded-lg focus:outline-none focus:bg-white focus:border-[#FF692D]"
+                class="flex-1 px-3 py-1.5 text-xs bg-[#F8F9FB] border border-[#E2E5EA] rounded-lg focus:outline-none focus:bg-white focus:border-[#FF692D] transition-colors"
               />
               <input
                 type="text"
@@ -251,12 +252,12 @@ function submitTemplate() {
                 :value="subDraftBudget[cat.id] ?? ''"
                 @input="subDraftBudget[cat.id] = formatCopInput(($event.target as HTMLInputElement).value)"
                 placeholder="Tope (opc.)"
-                class="w-28 px-2.5 py-1.5 text-xs bg-[#F8F9FB] border border-[#E2E5EA] rounded-lg tabular-nums"
+                class="w-28 px-2.5 py-1.5 text-xs bg-[#F8F9FB] border border-[#E2E5EA] rounded-lg tabular-nums focus:outline-none focus:bg-white focus:border-[#FF692D] transition-colors"
               />
               <button
                 type="submit"
                 :disabled="props.busy"
-                class="px-3 py-1.5 bg-[#191C1F] hover:bg-slate-800 text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1"
+                class="mf-btn-dark px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1"
               >
                 <Plus class="w-3.5 h-3.5" /> Añadir
               </button>
@@ -280,7 +281,7 @@ function submitTemplate() {
         <div
           v-for="tpl in activeTemplates"
           :key="tpl.id"
-          class="py-2.5 flex items-center justify-between gap-2 text-xs"
+          class="py-2.5 px-2 -mx-2 rounded-lg hover:bg-[#F7F8FA] transition-colors flex items-center justify-between gap-2 text-xs"
         >
           <div class="min-w-0">
             <div class="font-semibold text-[#191C1F] truncate">{{ tpl.title }}</div>
@@ -291,7 +292,7 @@ function submitTemplate() {
             <button
               type="button"
               @click="confirmDeleteTemplate(tpl)"
-              class="p-1 text-[#9AA2AE] hover:text-rose-600"
+              class="p-1.5 text-[#9AA2AE] hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all active:scale-95"
               title="Desactivar"
             >
               <Trash2 class="w-3.5 h-3.5" />
@@ -336,7 +337,7 @@ function submitTemplate() {
         <button
           type="submit"
           :disabled="props.busy"
-          class="w-full py-2.5 bg-[#191C1F] hover:bg-slate-800 text-white rounded-xl text-xs font-bold"
+          class="mf-btn-dark w-full py-2.5 rounded-xl text-xs font-bold"
         >
           + Agregar a plantilla mensual
         </button>

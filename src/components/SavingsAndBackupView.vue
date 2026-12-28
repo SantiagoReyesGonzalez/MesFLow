@@ -127,7 +127,7 @@ function formatDateTime(iso: string | null): string {
   <div class="space-y-6">
     <!-- Top Summary Strip -->
     <section class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-      <div class="mf-card p-5">
+      <div class="mf-card mf-card-hover p-5">
         <div class="text-xs font-semibold text-[#6B7280] flex items-center gap-1.5">
           <Home class="w-4 h-4 text-emerald-600" /> Patrimonio hacia Chía 2031
         </div>
@@ -138,7 +138,7 @@ function formatDateTime(iso: string | null): string {
           {{ props.goals.chiaProgressPct }}% de {{ formatCop(props.goals.chiaTargetCop) }}
         </div>
       </div>
-      <div class="mf-card p-5">
+      <div class="mf-card mf-card-hover p-5">
         <div class="text-xs font-semibold text-[#6B7280] flex items-center gap-1.5">
           <PiggyBank class="w-4 h-4 text-[#FF692D]" /> Ahorro líquido acumulado
         </div>
@@ -147,7 +147,7 @@ function formatDateTime(iso: string | null): string {
         </div>
         <div class="text-xs text-[#7A828E] mt-1">CDTs, cuentas y cesantías</div>
       </div>
-      <div class="mf-card p-5">
+      <div class="mf-card mf-card-hover p-5">
         <div class="text-xs font-semibold text-[#6B7280]">Patrimonio inmueble (Soacha)</div>
         <div class="text-2xl font-extrabold tabular-nums text-[#191C1F] mt-1.5">
           {{ formatCop(props.goals.propertyEquityCop) }}
@@ -163,7 +163,7 @@ function formatDateTime(iso: string | null): string {
         <div
           v-for="p in props.goals.pockets.filter((x) => !x.isArchived)"
           :key="p.id"
-          class="mf-card p-5 flex flex-col justify-between gap-4"
+          class="mf-card mf-card-hover p-5 flex flex-col justify-between gap-4"
         >
           <div class="space-y-2.5">
             <div class="flex items-start justify-between gap-2">
@@ -198,14 +198,14 @@ function formatDateTime(iso: string | null): string {
               v-if="!p.isPropertyEquity"
               type="button"
               @click="emit('deposit-pocket', p.id)"
-              class="flex-1 py-2.5 rounded-xl bg-[#191C1F] hover:bg-slate-800 text-white text-xs font-bold transition"
+              class="mf-btn-dark flex-1 py-2.5 rounded-xl text-xs font-bold"
             >
               + Abonar / Retirar
             </button>
             <button
               type="button"
               @click="editPocketInitial(p.id, p.name, p.initialBalanceCop)"
-              class="px-3.5 py-2.5 rounded-xl bg-[#F8F9FB] border border-[#E2E5EA] hover:border-[#191C1F] text-[#4F5662] text-xs font-semibold transition"
+              class="mf-btn-secondary px-3.5 py-2.5 rounded-xl text-xs font-semibold"
             >
               Ajustar base
             </button>
@@ -254,14 +254,14 @@ function formatDateTime(iso: string | null): string {
             type="button"
             :disabled="props.busy"
             @click="emit('drive-sync')"
-            class="inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#FF692D] hover:bg-[#EA581C] text-white text-xs font-bold transition"
+            class="group mf-btn-primary inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-bold"
           >
-            <RefreshCw class="w-4 h-4" /> Respaldar ahora en Drive
+            <RefreshCw class="w-4 h-4 transition-transform duration-300 group-hover:rotate-180" /> Respaldar ahora en Drive
           </button>
           <a
             v-else-if="props.oauthConfigured"
             href="/api/auth/google/start?connect_drive=1"
-            class="inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#FF692D] hover:bg-[#EA581C] text-white text-xs font-bold transition"
+            class="mf-btn-primary inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-bold"
           >
             <CloudUpload class="w-4 h-4" /> Conectar Google Drive
           </a>
@@ -269,21 +269,21 @@ function formatDateTime(iso: string | null): string {
             v-else
             type="button"
             @click="showOAuthGuide = !showOAuthGuide"
-            class="inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold"
+            class="inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-xs font-bold transition"
           >
             <CloudUpload class="w-4 h-4" /> Cómo conectar Drive
           </button>
 
           <a
             href="/api/backup/export.csv"
-            class="inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition"
+            class="inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-xs hover:shadow-[0_8px_18px_-5px_rgba(16,185,129,0.45)] hover:-translate-y-0.5 active:scale-[0.985] transition-all duration-200"
           >
             <FileSpreadsheet class="w-4 h-4" /> Descargar Excel (.csv)
           </a>
 
           <a
             href="/api/backup/export.json"
-            class="inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#F8F9FB] hover:bg-[#EFEFF2] border border-[#E2E5EA] text-[#191C1F] text-xs font-bold transition"
+            class="mf-btn-secondary inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-bold"
           >
             <Download class="w-4 h-4" /> Copia completa (.json)
           </a>
@@ -293,7 +293,7 @@ function formatDateTime(iso: string | null): string {
             type="button"
             :disabled="props.busy"
             @click="fileInput?.click()"
-            class="inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#F8F9FB] hover:bg-[#EFEFF2] border border-[#E2E5EA] text-[#4F5662] text-xs font-bold transition"
+            class="mf-btn-secondary inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-bold"
           >
             <Upload class="w-4 h-4" /> Restaurar copia (.json)
           </button>
@@ -360,7 +360,7 @@ function formatDateTime(iso: string | null): string {
             <button
               type="submit"
               :disabled="props.busy"
-              class="sm:col-span-3 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-[#191C1F] hover:bg-slate-800 text-white rounded-xl text-xs font-bold"
+              class="mf-btn-dark sm:col-span-3 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold"
             >
               <UserPlus class="w-3.5 h-3.5" /> Autorizar
             </button>
@@ -406,7 +406,7 @@ function formatDateTime(iso: string | null): string {
             type="button"
             :disabled="props.busy"
             @click="saveGoals"
-            class="px-4 py-2 rounded-xl bg-[#191C1F] hover:bg-slate-800 text-white text-xs font-bold"
+            class="mf-btn-dark px-4 py-2 rounded-xl text-xs font-bold"
           >
             Guardar metas
           </button>

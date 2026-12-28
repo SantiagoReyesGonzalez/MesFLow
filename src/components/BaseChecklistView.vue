@@ -58,19 +58,19 @@ function confirmPay() {
   <div class="space-y-5">
     <!-- 3 Clean Monarch KPI Cards -->
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-      <div class="mf-card p-5">
+      <div class="mf-card mf-card-hover p-5">
         <div class="text-xs font-semibold text-[#6B7280] flex items-center gap-1.5">
           <Clock class="w-4 h-4 text-amber-500" /> Por pagar ({{ pendingItems.length }})
         </div>
         <div class="text-2xl font-extrabold tabular-nums text-[#191C1F] mt-1.5">{{ formatCop(pendingTotal) }}</div>
       </div>
-      <div class="mf-card p-5">
+      <div class="mf-card mf-card-hover p-5">
         <div class="text-xs font-semibold text-[#6B7280] flex items-center gap-1.5">
           <CheckCircle2 class="w-4 h-4 text-emerald-600" /> Pagados ({{ paidItems.length }})
         </div>
         <div class="text-2xl font-extrabold tabular-nums text-emerald-600 mt-1.5">{{ formatCop(paidTotal) }}</div>
       </div>
-      <div class="mf-card p-5">
+      <div class="mf-card mf-card-hover p-5">
         <div class="text-xs font-semibold text-[#6B7280] flex items-center gap-1.5">
           <CalendarDays class="w-4 h-4 text-[#FF692D]" /> Total fijo del mes
         </div>
@@ -97,12 +97,12 @@ function confirmPay() {
         <div
           v-for="item in pendingItems"
           :key="item.id"
-          class="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-[#FAFBFD] transition"
+          class="group px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-[#F7F8FA] transition-colors duration-150"
         >
           <div class="flex items-center gap-3.5 min-w-0">
-            <div class="w-12 h-11 rounded-xl bg-[#F6F7F9] border border-[#E6E8EC] flex flex-col items-center justify-center shrink-0">
-              <span class="text-[9px] uppercase font-bold text-[#7A828E] leading-none">Día</span>
-              <span class="text-sm font-extrabold text-[#191C1F] tabular-nums leading-tight">{{ item.due_day }}</span>
+            <div class="w-12 h-11 rounded-xl bg-[#F6F7F9] group-hover:bg-[#FFF2EC] border border-[#E6E8EC] group-hover:border-[#FFC5AD] flex flex-col items-center justify-center shrink-0 transition-colors duration-150">
+              <span class="text-[9px] uppercase font-bold text-[#7A828E] group-hover:text-[#D94E18] leading-none transition-colors">Día</span>
+              <span class="text-sm font-extrabold text-[#191C1F] group-hover:text-[#D94E18] tabular-nums leading-tight transition-colors">{{ item.due_day }}</span>
             </div>
             <div class="min-w-0">
               <div class="text-sm font-bold text-[#191C1F] truncate">{{ item.title }}</div>
@@ -122,7 +122,7 @@ function confirmPay() {
               :disabled="props.busy"
               @click="emit('skip', item.id)"
               title="Omitir este mes"
-              class="p-2 rounded-xl border border-[#E2E5EA] bg-white text-[#7A828E] hover:text-[#191C1F] hover:bg-[#F6F7F9]"
+              class="mf-btn-secondary p-2 rounded-xl"
             >
               <SkipForward class="w-4 h-4" />
             </button>
@@ -130,7 +130,7 @@ function confirmPay() {
               type="button"
               :disabled="props.busy"
               @click="openPayModal(item)"
-              class="px-4 py-2 rounded-xl bg-[#191C1F] hover:bg-slate-800 text-white text-xs font-bold transition"
+              class="mf-btn-dark px-4 py-2 rounded-xl text-xs font-bold"
             >
               Marcar pagado
             </button>
@@ -232,7 +232,7 @@ function confirmPay() {
           type="button"
           :disabled="props.busy"
           @click="confirmPay"
-          class="w-full py-3.5 rounded-xl bg-[#FF692D] hover:bg-[#EA581C] text-white font-bold text-sm transition"
+          class="mf-btn-primary w-full py-3.5 rounded-xl font-bold text-sm"
         >
           Confirmar pago y registrar
         </button>

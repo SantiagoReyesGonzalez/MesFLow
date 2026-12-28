@@ -49,10 +49,10 @@ const callbackUrl = computed(() => `${window.location.origin}/api/auth/google/ca
         <a
           v-if="props.oauthConfigured"
           href="/api/auth/google/start"
-          class="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#FF692D] hover:bg-[#EA581C] text-white font-semibold py-3.5 px-4 shadow-xs transition"
+          class="group mf-btn-primary w-full inline-flex items-center justify-center gap-2 rounded-xl font-semibold py-3.5 px-4"
         >
           <span>Continuar con Google</span>
-          <ArrowRight class="w-4 h-4" />
+          <ArrowRight class="w-4 h-4 transition-transform duration-150 group-hover:translate-x-1" />
         </a>
 
         <button
@@ -60,7 +60,7 @@ const callbackUrl = computed(() => `${window.location.origin}/api/auth/google/ca
           type="button"
           :disabled="props.busy"
           @click="emit('dev-login')"
-          class="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#191C1F] hover:bg-slate-800 text-white font-semibold py-3.5 px-4 transition disabled:opacity-50"
+          class="mf-btn-dark w-full inline-flex items-center justify-center gap-2 rounded-xl font-semibold py-3.5 px-4 disabled:opacity-50"
         >
           <Smartphone class="w-4 h-4 text-emerald-400" />
           <span>{{ props.busy ? 'Entrando...' : 'Entrar en Modo Local (Santiago)' }}</span>

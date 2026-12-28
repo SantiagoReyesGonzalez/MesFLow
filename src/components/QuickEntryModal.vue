@@ -246,11 +246,11 @@ function submit() {
               :key="cat.id"
               type="button"
               @click="categoryId = cat.id"
-              class="px-3 py-1.5 rounded-full text-xs font-semibold border transition inline-flex items-center gap-1.5"
+              class="px-3 py-1.5 rounded-full text-xs font-semibold border transition-all duration-150 active:scale-95 inline-flex items-center gap-1.5"
               :class="
                 categoryId === cat.id
-                  ? 'bg-[#191C1F] text-white border-[#191C1F]'
-                  : 'bg-white text-[#4A525D] border-[#E2E5EA] hover:border-[#B8C0CC]'
+                  ? 'bg-[#191C1F] text-white border-[#191C1F] shadow-xs'
+                  : 'bg-white text-[#4A525D] border-[#E2E5EA] hover:border-[#9AA2AE] hover:bg-[#F8F9FB] hover:text-[#191C1F]'
               "
             >
               <span class="w-2 h-2 rounded-full" :style="{ backgroundColor: cat.color }" />
@@ -268,11 +268,11 @@ function submit() {
               :key="sub.id"
               type="button"
               @click="subcategoryId = sub.id"
-              class="px-2.5 py-1 rounded-full text-xs font-medium border transition"
+              class="px-2.5 py-1 rounded-full text-xs font-medium border transition-all duration-150 active:scale-95"
               :class="
                 subcategoryId === sub.id
                   ? 'bg-[#FFF1EB] text-[#D94E18] border-[#FF692D]'
-                  : 'bg-[#F8F9FB] text-[#5A626E] border-[#E6E8EC] hover:border-[#CBD2DC]'
+                  : 'bg-[#F8F9FB] text-[#5A626E] border-[#E6E8EC] hover:border-[#FFC5AD] hover:bg-[#FFF9F6] hover:text-[#191C1F]'
               "
             >
               {{ sub.name }}
@@ -321,7 +321,7 @@ function submit() {
           <button
             type="submit"
             :disabled="props.busy"
-            class="w-full py-3.5 rounded-xl bg-[#FF692D] hover:bg-[#EA581C] text-white font-bold text-sm shadow-xs transition disabled:opacity-50"
+            class="mf-btn-primary w-full py-3.5 rounded-xl font-bold text-sm disabled:opacity-50"
           >
             {{ props.busy ? 'Guardando...' : props.editing ? 'Guardar cambios' : 'Guardar movimiento' }}
           </button>

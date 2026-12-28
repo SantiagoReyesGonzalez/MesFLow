@@ -118,9 +118,9 @@ async function confirmDelete(tx: TransactionRecord) {
         <button
           type="button"
           @click="emit('new-entry')"
-          class="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FF692D] hover:bg-[#EA581C] text-white text-xs font-bold transition"
+          class="group mf-btn-primary hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold"
         >
-          <Plus class="w-4 h-4" /> Agregar
+          <Plus class="w-4 h-4 transition-transform duration-200 group-hover:rotate-90" /> Agregar
         </button>
       </div>
 
@@ -137,11 +137,11 @@ async function confirmDelete(tx: TransactionRecord) {
             :key="opt.v"
             type="button"
             @click="filterKind = opt.v as 'all' | EntryKind"
-            class="px-3 py-1 rounded-full text-xs font-semibold border transition"
+            class="px-3 py-1 rounded-full text-xs font-semibold border transition-all duration-150 active:scale-95"
             :class="
               filterKind === opt.v
-                ? 'bg-[#191C1F] text-white border-[#191C1F]'
-                : 'bg-white text-[#5A626E] border-[#E2E5EA] hover:border-[#B8C0CC]'
+                ? 'bg-[#191C1F] text-white border-[#191C1F] shadow-xs'
+                : 'bg-white text-[#5A626E] border-[#E2E5EA] hover:border-[#9AA2AE] hover:text-[#191C1F] hover:bg-[#F8F9FB]'
             "
           >
             {{ opt.l }}
@@ -164,9 +164,9 @@ async function confirmDelete(tx: TransactionRecord) {
       <button
         type="button"
         @click="emit('new-entry')"
-        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FF692D] hover:bg-[#EA581C] text-white text-xs font-bold"
+        class="group mf-btn-primary inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold"
       >
-        <Plus class="w-4 h-4" /> Registrar movimiento
+        <Plus class="w-4 h-4 transition-transform duration-200 group-hover:rotate-90" /> Registrar movimiento
       </button>
     </div>
 
@@ -179,7 +179,7 @@ async function confirmDelete(tx: TransactionRecord) {
           <div
             v-for="tx in group.items"
             :key="tx.id"
-            class="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-[#FAFBFD] transition"
+            class="group px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-[#F7F8FA] transition-colors duration-150"
           >
             <div class="flex items-center gap-3 min-w-0">
               <span
@@ -233,7 +233,7 @@ async function confirmDelete(tx: TransactionRecord) {
               <button
                 type="button"
                 @click="emit('edit', tx)"
-                class="p-1.5 text-[#9AA2AE] hover:text-[#191C1F] hover:bg-[#F3F4F6] rounded-lg"
+                class="p-1.5 text-[#9AA2AE] hover:text-[#191C1F] hover:bg-white hover:shadow-xs border border-transparent hover:border-[#E2E5EA] rounded-lg transition-all duration-150 active:scale-95"
                 title="Editar"
               >
                 <Pencil class="w-4 h-4" />
@@ -242,7 +242,7 @@ async function confirmDelete(tx: TransactionRecord) {
                 type="button"
                 :disabled="props.busy"
                 @click="confirmDelete(tx)"
-                class="p-1.5 text-[#9AA2AE] hover:text-rose-600 hover:bg-rose-50 rounded-lg"
+                class="p-1.5 text-[#9AA2AE] hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 rounded-lg transition-all duration-150 active:scale-95"
                 title="Eliminar"
               >
                 <Trash2 class="w-4 h-4" />

@@ -227,7 +227,7 @@ function toneStyles(tone: DialogTone = 'brand') {
               </button>
               <button
                 type="submit"
-                class="px-5 py-2.5 rounded-xl text-xs font-bold bg-[#FF692D] hover:bg-[#EA581C] text-white shadow-xs transition"
+                class="mf-btn-primary px-5 py-2.5 rounded-xl text-xs font-bold"
               >
                 {{ dialog.activeModal.value.options.confirmText ?? 'Guardar' }}
               </button>

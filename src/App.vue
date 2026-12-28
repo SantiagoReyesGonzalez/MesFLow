@@ -217,9 +217,9 @@ onMounted(() => {
         <button
           type="button"
           @click="openNewEntry('variable_expense')"
-          class="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#FF692D] hover:bg-[#EA581C] text-white text-xs font-bold shadow-xs transition"
+          class="group mf-btn-primary w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-bold"
         >
-          <Plus class="w-4 h-4 stroke-[2.5]" />
+          <Plus class="w-4 h-4 stroke-[2.5] transition-transform duration-200 group-hover:rotate-90" />
           <span>Agregar movimiento</span>
         </button>
       </div>
@@ -230,24 +230,28 @@ onMounted(() => {
           :key="item.id"
           type="button"
           @click="app.activeTab.value = item.id"
-          class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] font-semibold transition"
+          class="group relative w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] font-semibold transition-all duration-150"
           :class="
             app.activeTab.value === item.id
-              ? 'bg-[#FFF2EC] text-[#D94E18]'
-              : 'text-[#4F5662] hover:bg-[#F6F7F9] hover:text-[#191C1F]'
+              ? 'bg-[#FFF2EC] text-[#D94E18] shadow-[inset_0_0_0_1px_rgba(255,105,45,0.14)]'
+              : 'text-[#4F5662] hover:bg-[#F4F5F8] hover:text-[#191C1F] active:scale-[0.99]'
           "
         >
-          <span class="inline-flex items-center gap-3">
+          <span
+            v-if="app.activeTab.value === item.id"
+            class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-[#FF692D]"
+          />
+          <span class="inline-flex items-center gap-3 transition-transform duration-150 group-hover:translate-x-0.5">
             <component
               :is="item.icon"
-              class="w-[18px] h-[18px]"
-              :class="app.activeTab.value === item.id ? 'text-[#FF692D]' : 'text-[#8A929E]'"
+              class="w-[18px] h-[18px] transition-colors duration-150"
+              :class="app.activeTab.value === item.id ? 'text-[#FF692D]' : 'text-[#8A929E] group-hover:text-[#191C1F]'"
             />
             <span>{{ item.label }}</span>
           </span>
           <span
             v-if="item.id === 'checklist' && pendingCount > 0"
-            class="px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums"
+            class="px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums transition-transform duration-150 group-hover:scale-105"
             :class="app.activeTab.value === 'checklist' ? 'bg-[#FF692D] text-white' : 'bg-amber-100 text-amber-800'"
           >
             {{ pendingCount }}
@@ -260,20 +264,20 @@ onMounted(() => {
         <button
           type="button"
           @click="app.activeTab.value = 'savings'"
-          class="w-full text-left p-3 rounded-xl border transition flex items-center gap-2.5"
+          class="group w-full text-left p-3 rounded-xl border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm flex items-center gap-2.5"
           :class="
             app.driveStatus.value.connected
-              ? 'bg-emerald-50/70 border-emerald-200/80 hover:bg-emerald-50'
-              : 'bg-[#F8F9FB] border-[#E6E8EC] hover:border-[#CBD2DC]'
+              ? 'bg-emerald-50/70 border-emerald-200/80 hover:bg-emerald-50 hover:border-emerald-300'
+              : 'bg-[#F8F9FB] border-[#E6E8EC] hover:bg-white hover:border-[#FFC5AD]'
           "
         >
-          <Cloud v-if="app.driveStatus.value.connected" class="w-4 h-4 text-emerald-600 shrink-0" />
-          <Database v-else class="w-4 h-4 text-[#FF692D] shrink-0" />
+          <Cloud v-if="app.driveStatus.value.connected" class="w-4 h-4 text-emerald-600 shrink-0 transition-transform duration-200 group-hover:scale-110" />
+          <Database v-else class="w-4 h-4 text-[#FF692D] shrink-0 transition-transform duration-200 group-hover:scale-110" />
           <div class="min-w-0">
             <div class="text-xs font-bold text-[#191C1F] truncate">
               {{ app.driveStatus.value.connected ? 'Drive sincronizado' : 'SQL D1 activo' }}
             </div>
-            <div class="text-[11px] text-[#606770] truncate">
+            <div class="text-[11px] text-[#606770] truncate group-hover:text-[#D94E18] transition-colors">
               {{ app.driveStatus.value.connected ? 'Copia automática activa' : 'Conectar copia Drive →' }}
             </div>
           </div>
@@ -293,7 +297,7 @@ onMounted(() => {
             type="button"
             @click="app.logout()"
             title="Cerrar sesión"
-            class="p-1.5 text-[#8A929E] hover:text-[#191C1F] rounded-lg hover:bg-[#F3F4F6]"
+            class="p-1.5 text-[#8A929E] hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-all duration-150 active:scale-95"
           >
             <LogOut class="w-4 h-4" />
           </button>
@@ -318,25 +322,25 @@ onMounted(() => {
 
           <!-- Month Switcher + Actions -->
           <div class="flex items-center gap-2 shrink-0">
-            <div class="inline-flex items-center bg-white border border-[#E2E5EA] rounded-xl p-1 shadow-2xs">
+            <div class="inline-flex items-center bg-white border border-[#E2E5EA] hover:border-[#CFD5DF] rounded-xl p-1 shadow-2xs transition-colors">
               <button
                 type="button"
                 @click="app.changeMonth(-1)"
-                class="p-1.5 text-[#606770] hover:text-[#191C1F] hover:bg-[#F6F7F9] rounded-lg transition"
+                class="group p-1.5 text-[#606770] hover:text-[#191C1F] hover:bg-[#F3F4F6] rounded-lg transition-all active:scale-95"
                 title="Mes anterior"
               >
-                <ChevronLeft class="w-4 h-4" />
+                <ChevronLeft class="w-4 h-4 transition-transform duration-150 group-hover:-translate-x-0.5" />
               </button>
-              <span class="px-2 sm:px-3 text-xs sm:text-sm font-bold text-[#191C1F] min-w-[108px] sm:min-w-[126px] text-center">
+              <span class="px-2 sm:px-3 text-xs sm:text-sm font-bold text-[#191C1F] min-w-[108px] sm:min-w-[126px] text-center select-none">
                 {{ formatPeriodLabel(app.periodYm.value) }}
               </span>
               <button
                 type="button"
                 @click="app.changeMonth(1)"
-                class="p-1.5 text-[#606770] hover:text-[#191C1F] hover:bg-[#F6F7F9] rounded-lg transition"
+                class="group p-1.5 text-[#606770] hover:text-[#191C1F] hover:bg-[#F3F4F6] rounded-lg transition-all active:scale-95"
                 title="Mes siguiente"
               >
-                <ChevronRight class="w-4 h-4" />
+                <ChevronRight class="w-4 h-4 transition-transform duration-150 group-hover:translate-x-0.5" />
               </button>
             </div>
 
@@ -344,7 +348,7 @@ onMounted(() => {
               v-if="!isCurrentMonth"
               type="button"
               @click="app.setPeriod(defaultPeriod)"
-              class="hidden sm:inline-flex px-3 py-2 rounded-xl bg-white border border-[#E2E5EA] hover:border-[#CBD2DC] text-xs font-semibold text-[#4A525D]"
+              class="hidden sm:inline-flex px-3 py-2 rounded-xl mf-btn-secondary text-xs font-semibold"
             >
               Hoy
             </button>
