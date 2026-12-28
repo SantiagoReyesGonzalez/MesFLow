@@ -45,10 +45,10 @@ const paymentMethod = ref('Banco');
 const formError = ref('');
 
 const kindOptions: Array<{ value: EntryKind; label: string; activeClass: string }> = [
-  { value: 'variable_expense', label: 'Variable', activeClass: 'bg-amber-500 text-slate-950' },
-  { value: 'base_expense', label: 'Base', activeClass: 'bg-blue-600 text-white' },
-  { value: 'income', label: 'Ingreso', activeClass: 'bg-emerald-600 text-white' },
-  { value: 'savings', label: 'Ahorro', activeClass: 'bg-teal-600 text-white' },
+  { value: 'variable_expense', label: 'Variable', activeClass: 'bg-[#FF692D] text-white shadow-xs' },
+  { value: 'base_expense', label: 'Gasto Base', activeClass: 'bg-[#191C1F] text-white shadow-xs' },
+  { value: 'income', label: 'Ingreso', activeClass: 'bg-emerald-600 text-white shadow-xs' },
+  { value: 'savings', label: 'Ahorro', activeClass: 'bg-teal-600 text-white shadow-xs' },
 ];
 
 const availableCategories = computed(() =>
@@ -159,27 +159,34 @@ function submit() {
 </script>
 
 <template>
-  <div v-if="props.open" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-xs p-0 sm:p-4">
-    <div class="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[92vh] overflow-y-auto">
-      <div class="sticky top-0 bg-white border-b border-slate-100 px-5 py-4 flex items-center justify-between rounded-t-3xl sm:rounded-t-2xl">
-        <h2 class="text-lg font-bold text-slate-900">
-          {{ props.editing ? 'Editar movimiento' : 'Registrar en 5 segundos' }}
-        </h2>
-        <button type="button" @click="emit('close')" class="p-2 -mr-2 text-slate-400 hover:text-slate-700 rounded-lg">
+  <div
+    v-if="props.open"
+    @click.self="emit('close')"
+    class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#191C1F]/45 backdrop-blur-xs p-0 sm:p-4"
+  >
+    <div class="w-full sm:max-w-[500px] bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-[#E6E8EC] max-h-[92vh] overflow-y-auto">
+      <div class="sticky top-0 bg-white border-b border-[#EFEFF2] px-6 py-4 flex items-center justify-between rounded-t-3xl sm:rounded-t-2xl">
+        <div>
+          <h2 class="text-base font-bold text-[#191C1F]">
+            {{ props.editing ? 'Editar movimiento' : 'Agregar movimiento' }}
+          </h2>
+          <p class="text-xs text-[#727A85]">Registro rápido en pesos colombianos</p>
+        </div>
+        <button type="button" @click="emit('close')" class="p-2 -mr-2 text-[#727A85] hover:text-[#191C1F] rounded-lg hover:bg-[#F6F7F9]">
           <X class="w-5 h-5" />
         </button>
       </div>
 
-      <form @submit.prevent="submit" class="p-5 space-y-4">
+      <form @submit.prevent="submit" class="p-6 space-y-5">
         <!-- Segmented Kind Switch -->
-        <div class="grid grid-cols-4 gap-1.5 bg-slate-100 p-1 rounded-xl">
+        <div class="grid grid-cols-4 gap-1 bg-[#F3F4F6] p-1 rounded-xl">
           <button
             v-for="opt in kindOptions"
             :key="opt.value"
             type="button"
             @click="kind = opt.value"
             class="py-2 rounded-lg text-xs font-semibold transition"
-            :class="kind === opt.value ? opt.activeClass : 'text-slate-600 hover:bg-white/70'"
+            :class="kind === opt.value ? opt.activeClass : 'text-[#5A626E] hover:text-[#191C1F]'"
           >
             {{ opt.label }}
           </button>
@@ -187,9 +194,9 @@ function submit() {
 
         <!-- Amount -->
         <div>
-          <label class="block text-xs font-semibold text-slate-500 uppercase mb-1">Monto (pesos COP)</label>
+          <label class="block text-xs font-semibold text-[#606770] mb-1.5">Monto (COP)</label>
           <div class="relative">
-            <span class="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-bold text-slate-400">$</span>
+            <span class="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-bold text-[#9AA2AE]">$</span>
             <input
               type="text"
               inputmode="numeric"
@@ -197,19 +204,19 @@ function submit() {
               @input="onAmountInput"
               placeholder="0"
               autofocus
-              class="w-full pl-10 pr-4 py-3 text-3xl font-bold tabular-nums text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              class="w-full pl-10 pr-4 py-3.5 text-3xl font-extrabold tabular-nums text-[#191C1F] bg-[#F8F9FB] border border-[#E2E5EA] rounded-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#FF692D]/30 focus:border-[#FF692D]"
             />
           </div>
         </div>
 
         <!-- Savings Pocket -->
-        <div v-if="kind === 'savings'" class="space-y-2 bg-teal-50/70 border border-teal-100 rounded-xl p-3">
+        <div v-if="kind === 'savings'" class="space-y-2.5 bg-teal-50/60 border border-teal-200/70 rounded-xl p-3.5">
           <div class="flex gap-2">
             <button
               type="button"
               @click="pocketDirection = 1"
               class="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold border transition"
-              :class="pocketDirection === 1 ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-slate-600 border-slate-200'"
+              :class="pocketDirection === 1 ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-slate-600 border-[#E2E5EA]'"
             >
               <ArrowUpCircle class="w-4 h-4" /> Abonar (+)
             </button>
@@ -217,14 +224,14 @@ function submit() {
               type="button"
               @click="pocketDirection = -1"
               class="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold border transition"
-              :class="pocketDirection === -1 ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-600 border-slate-200'"
+              :class="pocketDirection === -1 ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-600 border-[#E2E5EA]'"
             >
               <ArrowDownCircle class="w-4 h-4" /> Retirar (-)
             </button>
           </div>
           <select
             v-model="pocketId"
-            class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-teal-500"
+            class="w-full bg-white border border-[#E2E5EA] rounded-lg px-3 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-600"
           >
             <option v-for="p in activePockets" :key="p.id" :value="p.id">{{ p.name }}</option>
           </select>
@@ -232,20 +239,21 @@ function submit() {
 
         <!-- Category Chips -->
         <div>
-          <label class="block text-xs font-semibold text-slate-500 uppercase mb-1.5">Categoría</label>
+          <label class="block text-xs font-semibold text-[#606770] mb-2">Categoría</label>
           <div class="flex flex-wrap gap-1.5">
             <button
               v-for="cat in availableCategories"
               :key="cat.id"
               type="button"
               @click="categoryId = cat.id"
-              class="px-3 py-1.5 rounded-full text-xs font-semibold border transition"
+              class="px-3 py-1.5 rounded-full text-xs font-semibold border transition inline-flex items-center gap-1.5"
               :class="
                 categoryId === cat.id
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
+                  ? 'bg-[#191C1F] text-white border-[#191C1F]'
+                  : 'bg-white text-[#4A525D] border-[#E2E5EA] hover:border-[#B8C0CC]'
               "
             >
+              <span class="w-2 h-2 rounded-full" :style="{ backgroundColor: cat.color }" />
               {{ cat.name }}
             </button>
           </div>
@@ -253,7 +261,7 @@ function submit() {
 
         <!-- Subcategory Chips -->
         <div v-if="availableSubcategories.length > 0">
-          <label class="block text-xs font-semibold text-slate-500 uppercase mb-1.5">Subcategoría</label>
+          <label class="block text-xs font-semibold text-[#606770] mb-2">Subcategoría</label>
           <div class="flex flex-wrap gap-1.5">
             <button
               v-for="sub in availableSubcategories"
@@ -263,8 +271,8 @@ function submit() {
               class="px-2.5 py-1 rounded-full text-xs font-medium border transition"
               :class="
                 subcategoryId === sub.id
-                  ? 'bg-emerald-600 text-white border-emerald-600'
-                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-300'
+                  ? 'bg-[#FFF1EB] text-[#D94E18] border-[#FF692D]'
+                  : 'bg-[#F8F9FB] text-[#5A626E] border-[#E6E8EC] hover:border-[#CBD2DC]'
               "
             >
               {{ sub.name }}
@@ -275,18 +283,18 @@ function submit() {
         <!-- Date & Payment Method -->
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs font-semibold text-slate-500 uppercase mb-1">Fecha</label>
+            <label class="block text-xs font-semibold text-[#606770] mb-1">Fecha</label>
             <input
               type="date"
               v-model="txDate"
-              class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              class="w-full bg-[#F8F9FB] border border-[#E2E5EA] rounded-xl px-3 py-2 text-sm focus:outline-none focus:bg-white focus:border-[#FF692D]"
             />
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-500 uppercase mb-1">Medio (opcional)</label>
+            <label class="block text-xs font-semibold text-[#606770] mb-1">Medio de pago</label>
             <select
               v-model="paymentMethod"
-              class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              class="w-full bg-[#F8F9FB] border border-[#E2E5EA] rounded-xl px-3 py-2 text-sm focus:outline-none focus:bg-white focus:border-[#FF692D]"
             >
               <option v-for="m in PAYMENT_METHODS" :key="m" :value="m">{{ m }}</option>
             </select>
@@ -295,17 +303,17 @@ function submit() {
 
         <!-- Description -->
         <div>
-          <label class="block text-xs font-semibold text-slate-500 uppercase mb-1">Nota (opcional)</label>
+          <label class="block text-xs font-semibold text-[#606770] mb-1">Nota (opcional)</label>
           <input
             type="text"
             v-model="description"
-            placeholder="Ej: Almuerzo, mercado quincena, recibo..."
+            placeholder="Ej: Mercado quincena, domicilio, recibo Enel..."
             maxlength="300"
-            class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            class="w-full bg-[#F8F9FB] border border-[#E2E5EA] rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:bg-white focus:border-[#FF692D]"
           />
         </div>
 
-        <p v-if="formError" class="text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+        <p v-if="formError" class="text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
           {{ formError }}
         </p>
 
@@ -313,7 +321,7 @@ function submit() {
           <button
             type="submit"
             :disabled="props.busy"
-            class="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-sm transition disabled:opacity-50"
+            class="w-full py-3.5 rounded-xl bg-[#FF692D] hover:bg-[#EA581C] text-white font-bold text-sm shadow-xs transition disabled:opacity-50"
           >
             {{ props.busy ? 'Guardando...' : props.editing ? 'Guardar cambios' : 'Guardar movimiento' }}
           </button>

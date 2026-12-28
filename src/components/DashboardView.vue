@@ -3,345 +3,714 @@ import { computed, ref } from 'vue';
 import {
   AlertTriangle,
   ArrowDownRight,
+  ArrowRight,
   ArrowUpRight,
+  CalendarClock,
   ChevronDown,
   ChevronUp,
   Home,
+  Plus,
   ShieldCheck,
   TrendingUp,
 } from 'lucide-vue-next';
 import { formatCop, formatPeriodLabel } from '@shared/finance';
-import type { DashboardData } from '@shared/types';
+import type {
+  Category,
+  ChecklistItem,
+  DashboardData,
+  EntryKind,
+  Subcategory,
+  TransactionRecord,
+} from '@shared/types';
 
 const props = defineProps<{
   dashboard: DashboardData;
+  checklist: ChecklistItem[];
+  transactions: TransactionRecord[];
+  categories: Category[];
+  subcategories: Subcategory[];
 }>();
 
 const emit = defineEmits<{
   (e: 'go-checklist'): void;
   (e: 'go-savings'): void;
+  (e: 'go-transactions'): void;
+  (e: 'new-entry', kind: EntryKind): void;
 }>();
 
 const expandedCat = ref<string | null>(null);
+const leakFilter = ref<'all' | 'variable_expense' | 'base_expense'>('all');
+const hoveredMonth = ref<number | null>(null);
 
-const semaphoreClasses = computed(() => {
+const catMap = computed(() => new Map(props.categories.map((c) => [c.id, c])));
+const subMap = computed(() => new Map(props.subcategories.map((s) => [s.id, s])));
+
+const hasNoIncomeYet = computed(() => props.dashboard.summary.incomeCop === 0);
+
+const freeStatusMeta = computed(() => {
+  if (hasNoIncomeYet.value) {
+    return {
+      textClass: 'text-[#191C1F]',
+      pillClass: 'bg-slate-100 text-slate-700',
+      label: 'Registra ingresos del mes',
+    };
+  }
   const s = props.dashboard.summary.semaphoreStatus;
   if (s === 'green') {
     return {
-      card: 'bg-gradient-to-br from-emerald-600 to-teal-700 text-white',
-      badge: 'bg-white/20 text-white',
-      label: 'Holgado este mes',
+      textClass: 'text-emerald-600',
+      pillClass: 'bg-emerald-50 text-emerald-700',
+      label: 'Mes en verde',
     };
   }
   if (s === 'yellow') {
     return {
-      card: 'bg-gradient-to-br from-amber-500 to-orange-500 text-slate-950',
-      badge: 'bg-slate-950/15 text-slate-950',
-      label: 'Margen apretado',
+      textClass: 'text-amber-600',
+      pillClass: 'bg-amber-50 text-amber-800',
+      label: 'Margen ajustado',
     };
   }
   return {
-    card: 'bg-gradient-to-br from-rose-600 to-red-700 text-white',
-    badge: 'bg-white/20 text-white',
-    label: 'Alerta: superaste ingresos',
+    textClass: 'text-rose-600',
+    pillClass: 'bg-rose-50 text-rose-700',
+    label: 'Por encima de ingresos',
   };
 });
 
+const totalBaseProjected = computed(
+  () => props.dashboard.summary.basePaidCop + props.dashboard.summary.basePendingCop
+);
+
+const filteredLeaks = computed(() => {
+  if (leakFilter.value === 'all') return props.dashboard.leaks;
+  return props.dashboard.leaks.filter((l) => l.kind === leakFilter.value);
+});
+
+const leakAlertsCount = computed(() =>
+  props.dashboard.leaks.filter((l) => l.alertLevel === 'over' || l.alertLevel === 'warning').length
+);
+
+const pendingPreview = computed(() =>
+  props.checklist.filter((i) => i.status === 'pending').slice(0, 4)
+);
+
+const recentTx = computed(() => props.transactions.slice(0, 5));
+
+// Cashflow 12-month chart helpers
 const maxHistoryVal = computed(() => {
   let max = 1_000_000;
   for (const pt of props.dashboard.history) {
     const out = pt.baseExpenseCop + pt.variableExpenseCop;
     if (pt.incomeCop > max) max = pt.incomeCop;
     if (out > max) max = out;
+    if (pt.savingsNetCop > max) max = pt.savingsNetCop;
   }
-  return max;
+  // Round up cleanly to nearest million
+  return Math.ceil(max / 1_000_000) * 1_000_000;
 });
 
-function barHeight(val: number): string {
-  return `${Math.max(val > 0 ? 4 : 0, Math.round((val / maxHistoryVal.value) * 100))}%`;
+function shortMillions(val: number): string {
+  if (val === 0) return '$0';
+  if (val >= 1_000_000) return `$${(val / 1_000_000).toFixed(val % 1_000_000 === 0 ? 0 : 1)}M`;
+  return `$${Math.round(val / 1000)}k`;
 }
+
+function pctHeight(val: number): number {
+  if (val <= 0) return 0;
+  return Math.max(4, Math.round((val / maxHistoryVal.value) * 100));
+}
+
+const activeHistoryPoint = computed(() => {
+  if (hoveredMonth.value !== null) return props.dashboard.history[hoveredMonth.value] ?? null;
+  return props.dashboard.history[props.dashboard.history.length - 1] ?? null;
+});
+
+// Spending Donut Chart
+const donutSlices = computed(() => {
+  const spentCats = props.dashboard.leaks
+    .filter((l) => l.spentCop > 0)
+    .sort((a, b) => b.spentCop - a.spentCop);
+  const total = spentCats.reduce((acc, c) => acc + c.spentCop, 0);
+  if (total === 0) return { total: 0, slices: [] as Array<{ id: string; name: string; color: string; amount: number; pct: number; dash: string; offset: number }> };
+
+  const circumference = 2 * Math.PI * 44; // ~276.46
+  let running = 0;
+  const slices = spentCats.slice(0, 5).map((c) => {
+    const pct = Math.round((c.spentCop / total) * 100);
+    const len = (c.spentCop / total) * circumference;
+    const slice = {
+      id: c.id,
+      name: c.name,
+      color: c.color,
+      amount: c.spentCop,
+      pct,
+      dash: `${len.toFixed(1)} ${circumference.toFixed(1)}`,
+      offset: -running,
+    };
+    running += len;
+    return slice;
+  });
+  return { total, slices };
+});
+
+// Ring stroke helper (r=26 -> circumference ~163.36)
+const RING_CIRC = 2 * Math.PI * 26;
+function ringOffset(pct: number): number {
+  const clamped = Math.max(0, Math.min(100, pct));
+  return RING_CIRC * (1 - clamped / 100);
+}
+
+// Monthly income allocation bar
+const allocationBar = computed(() => {
+  const inc = props.dashboard.summary.incomeCop;
+  const base = totalBaseProjected.value;
+  const vari = props.dashboard.summary.variableCop;
+  const sav = props.dashboard.summary.savingsDepositsCop;
+  const denom = Math.max(inc, base + vari + sav, 1);
+  return {
+    basePct: Math.round((base / denom) * 100),
+    varPct: Math.round((vari / denom) * 100),
+    savPct: Math.round((sav / denom) * 100),
+  };
+});
 
 function toggleExpand(id: string) {
   expandedCat.value = expandedCat.value === id ? null : id;
 }
-
-const leakAlertsCount = computed(() =>
-  props.dashboard.leaks.filter((l) => l.alertLevel === 'over' || l.alertLevel === 'warning').length
-);
 </script>
 
 <template>
-  <div class="space-y-5">
-    <!-- Semáforo del Mes Actual -->
-    <section :class="semaphoreClasses.card" class="rounded-2xl p-5 shadow-lg">
-      <div class="flex items-start justify-between gap-3">
+  <div class="space-y-6">
+    <!-- Top 4-Card Monarch KPI Row -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <!-- KPI 1: Plata Libre Real -->
+      <div class="mf-card p-5 flex flex-col justify-between gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-[#6B7280]">Plata libre real hoy</span>
+          <span :class="freeStatusMeta.pillClass" class="px-2 py-0.5 rounded-full text-[11px] font-bold">
+            {{ freeStatusMeta.label }}
+          </span>
+        </div>
         <div>
-          <p class="text-xs font-semibold uppercase tracking-wide opacity-85">
-            Plata libre real hoy · {{ formatPeriodLabel(props.dashboard.periodYm) }}
-          </p>
-          <p class="text-3xl sm:text-4xl font-extrabold tabular-nums mt-1">
+          <div :class="freeStatusMeta.textClass" class="text-2xl sm:text-[28px] font-extrabold tabular-nums tracking-tight leading-none">
             {{ formatCop(props.dashboard.summary.freeMoneyCop) }}
+          </div>
+          <p class="text-[11px] text-[#7A828E] mt-2">
+            Ya descuenta {{ formatCop(props.dashboard.summary.basePendingCop) }} en fijos pendientes.
           </p>
         </div>
-        <span :class="semaphoreClasses.badge" class="px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap">
-          {{ semaphoreClasses.label }}
-        </span>
       </div>
 
-      <p class="text-xs opacity-90 mt-2">
-        Ya descuenta los gastos base pendientes del mes para que no te gastes plata comprometida.
-      </p>
+      <!-- KPI 2: Ingresos -->
+      <div class="mf-card p-5 flex flex-col justify-between gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-[#6B7280]">Ingresos del mes</span>
+          <button
+            type="button"
+            @click="emit('new-entry', 'income')"
+            class="text-[11px] font-bold text-[#FF692D] hover:text-[#EA581C] inline-flex items-center gap-0.5"
+          >
+            <Plus class="w-3 h-3" /> Ingreso
+          </button>
+        </div>
+        <div>
+          <div class="text-2xl sm:text-[28px] font-extrabold tabular-nums tracking-tight text-[#191C1F] leading-none">
+            {{ formatCop(props.dashboard.summary.incomeCop) }}
+          </div>
+          <p class="text-[11px] text-[#7A828E] mt-2">
+            {{ hasNoIncomeYet ? 'Registra el salario de Santiago y Laura' : 'Sueldos, primas y extras registrados' }}
+          </p>
+        </div>
+      </div>
 
-      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 mt-4">
-        <div class="bg-black/15 rounded-xl p-2.5">
-          <div class="text-[11px] opacity-80">Ingresos</div>
-          <div class="text-sm font-bold tabular-nums">{{ formatCop(props.dashboard.summary.incomeCop) }}</div>
+      <!-- KPI 3: Gastos Base -->
+      <div class="mf-card p-5 flex flex-col justify-between gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-[#6B7280]">Gastos base del mes</span>
+          <button
+            type="button"
+            @click="emit('go-checklist')"
+            class="text-[11px] font-bold text-[#4F5662] hover:text-[#191C1F] inline-flex items-center gap-0.5"
+          >
+            Checklist <ArrowRight class="w-3 h-3" />
+          </button>
         </div>
-        <div class="bg-black/15 rounded-xl p-2.5">
-          <div class="text-[11px] opacity-80">Base pagados</div>
-          <div class="text-sm font-bold tabular-nums">{{ formatCop(props.dashboard.summary.basePaidCop) }}</div>
+        <div>
+          <div class="text-2xl sm:text-[28px] font-extrabold tabular-nums tracking-tight text-[#191C1F] leading-none">
+            {{ formatCop(totalBaseProjected) }}
+          </div>
+          <div class="flex items-center gap-3 text-[11px] mt-2">
+            <span class="text-emerald-700 font-semibold">Pagados {{ formatCop(props.dashboard.summary.basePaidCop) }}</span>
+            <span class="text-amber-700 font-semibold">Pend. {{ formatCop(props.dashboard.summary.basePendingCop) }}</span>
+          </div>
         </div>
-        <button
-          type="button"
-          @click="emit('go-checklist')"
-          class="bg-black/20 hover:bg-black/30 transition rounded-xl p-2.5 text-left"
-        >
-          <div class="text-[11px] opacity-90 underline decoration-dotted">Base pendientes →</div>
-          <div class="text-sm font-bold tabular-nums">{{ formatCop(props.dashboard.summary.basePendingCop) }}</div>
-        </button>
-        <div class="bg-black/15 rounded-xl p-2.5">
-          <div class="text-[11px] opacity-80">Variables / hormiga</div>
-          <div class="text-sm font-bold tabular-nums">{{ formatCop(props.dashboard.summary.variableCop) }}</div>
+      </div>
+
+      <!-- KPI 4: Variables y Ahorro -->
+      <div class="mf-card p-5 flex flex-col justify-between gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-[#6B7280]">Variables y hormiga</span>
+          <span class="text-[11px] font-semibold text-teal-700 bg-teal-50 px-2 py-0.5 rounded-full">
+            Ahorro: {{ formatCop(props.dashboard.summary.savingsNetCop) }}
+          </span>
         </div>
-        <div class="bg-black/15 rounded-xl p-2.5 col-span-2 sm:col-span-1">
-          <div class="text-[11px] opacity-80">Ahorro apartado</div>
-          <div class="text-sm font-bold tabular-nums">{{ formatCop(props.dashboard.summary.savingsNetCop) }}</div>
+        <div>
+          <div class="text-2xl sm:text-[28px] font-extrabold tabular-nums tracking-tight text-[#191C1F] leading-none">
+            {{ formatCop(props.dashboard.summary.variableCop) }}
+          </div>
+          <div class="h-1.5 bg-[#EFEFF2] rounded-full overflow-hidden flex mt-2.5">
+            <div class="bg-[#191C1F] h-full" :style="{ width: `${allocationBar.basePct}%` }" title="Gastos base" />
+            <div class="bg-[#FF692D] h-full" :style="{ width: `${allocationBar.varPct}%` }" title="Variables" />
+            <div class="bg-emerald-500 h-full" :style="{ width: `${allocationBar.savPct}%` }" title="Ahorro" />
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- Progreso 5 Años (Chía 2031 + Fondo de Emergencia) -->
-    <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-3">
-        <div class="flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <Home class="w-4 h-4" />
+    <!-- Bento Row 1: Cash Flow 12-Month Chart (8 cols) + Goals Rings (4 cols) -->
+    <section class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+      <!-- Cash Flow Card -->
+      <div class="xl:col-span-8 mf-card p-5 sm:p-6 flex flex-col justify-between gap-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <TrendingUp class="w-4 h-4 text-[#FF692D]" />
+              <h2 class="text-base font-bold text-[#191C1F]">Flujo de caja · Últimos 12 meses</h2>
             </div>
-            <div>
-              <h3 class="text-sm font-bold text-slate-900">Meta Casa Chía Sin Deudas (2031)</h3>
-              <p class="text-[11px] text-slate-500">
-                Meta: {{ formatCop(props.dashboard.goals.chiaTargetCop) }}
-              </p>
-            </div>
+            <p class="text-xs text-[#7A828E] mt-0.5">
+              Pasa el cursor o toca cualquier mes para comparar ingresos, gastos y ahorro real.
+            </p>
           </div>
-          <span class="text-sm font-extrabold text-emerald-600 tabular-nums">
-            {{ props.dashboard.goals.chiaProgressPct }}%
-          </span>
+          <div class="flex items-center gap-3 text-xs text-[#606770]">
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-emerald-500" /> Ingresos</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-[#FF692D]" /> Gastos</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-[#191C1F]" /> Ahorro</span>
+          </div>
         </div>
 
-        <div class="h-3 bg-slate-100 rounded-full overflow-hidden">
-          <div
-            class="h-full bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full transition-all duration-300"
-            :style="{ width: `${Math.min(100, props.dashboard.goals.chiaProgressPct)}%` }"
-          />
+        <!-- Active month hover readout -->
+        <div
+          v-if="activeHistoryPoint"
+          class="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs bg-[#F8F9FB] border border-[#EFEFF2] rounded-xl px-3.5 py-2"
+        >
+          <span class="font-bold text-[#191C1F]">{{ formatPeriodLabel(activeHistoryPoint.periodYm) }}</span>
+          <span class="text-[#606770]">Ingresos: <strong class="tabular-nums text-emerald-700">{{ formatCop(activeHistoryPoint.incomeCop) }}</strong></span>
+          <span class="text-[#606770]">Gastos: <strong class="tabular-nums text-[#D94E18]">{{ formatCop(activeHistoryPoint.baseExpenseCop + activeHistoryPoint.variableExpenseCop) }}</strong></span>
+          <span class="text-[#606770]">Ahorro: <strong class="tabular-nums text-[#191C1F]">{{ formatCop(activeHistoryPoint.savingsNetCop) }}</strong></span>
         </div>
 
-        <div class="grid grid-cols-3 gap-2 text-xs">
-          <div class="bg-slate-50 rounded-lg p-2">
-            <div class="text-[10px] text-slate-500">Ahorro líquido</div>
-            <div class="font-bold tabular-nums text-slate-800">{{ formatCop(props.dashboard.goals.liquidSavingsCop) }}</div>
-          </div>
-          <div class="bg-slate-50 rounded-lg p-2">
-            <div class="text-[10px] text-slate-500">Apto San Carlos</div>
-            <div class="font-bold tabular-nums text-slate-800">{{ formatCop(props.dashboard.goals.propertyEquityCop) }}</div>
-          </div>
-          <div class="bg-emerald-50 rounded-lg p-2">
-            <div class="text-[10px] text-emerald-700">Falta por juntar</div>
-            <div class="font-bold tabular-nums text-emerald-800">{{ formatCop(props.dashboard.goals.chiaRemainingCop) }}</div>
+        <!-- Bar Chart with Y-axis grid -->
+        <div class="overflow-x-auto">
+          <div class="min-w-[540px] flex gap-3 items-stretch">
+            <div class="flex flex-col justify-between text-[10px] font-medium text-[#9AA2AE] tabular-nums pb-6 text-right w-10 shrink-0">
+              <span>{{ shortMillions(maxHistoryVal) }}</span>
+              <span>{{ shortMillions(maxHistoryVal / 2) }}</span>
+              <span>$0</span>
+            </div>
+            <div class="flex-1 relative">
+              <div class="absolute inset-x-0 top-0 bottom-6 flex flex-col justify-between pointer-events-none">
+                <div class="border-t border-dashed border-[#E6E8EC]" />
+                <div class="border-t border-dashed border-[#E6E8EC]" />
+                <div class="border-t border-[#E6E8EC]" />
+              </div>
+              <div class="relative grid grid-cols-12 gap-1.5 h-44 items-end pt-1">
+                <button
+                  v-for="(pt, idx) in props.dashboard.history"
+                  :key="pt.periodYm"
+                  type="button"
+                  @mouseenter="hoveredMonth = idx"
+                  @focus="hoveredMonth = idx"
+                  @click="hoveredMonth = idx"
+                  class="flex flex-col items-center h-full justify-end gap-1.5 rounded-lg px-0.5 transition"
+                  :class="hoveredMonth === idx || (hoveredMonth === null && idx === props.dashboard.history.length - 1) ? 'bg-[#F6F7F9]' : ''"
+                >
+                  <div class="w-full flex items-end justify-center gap-0.5 flex-1">
+                    <div
+                      class="w-2 bg-emerald-500 rounded-t-xs transition-all duration-300"
+                      :style="{ height: `${pctHeight(pt.incomeCop)}%` }"
+                    />
+                    <div
+                      class="w-2 bg-[#FF692D] rounded-t-xs transition-all duration-300"
+                      :style="{ height: `${pctHeight(pt.baseExpenseCop + pt.variableExpenseCop)}%` }"
+                    />
+                    <div
+                      class="w-2 bg-[#191C1F] rounded-t-xs transition-all duration-300"
+                      :style="{ height: `${pctHeight(Math.max(0, pt.savingsNetCop))}%` }"
+                    />
+                  </div>
+                  <span class="text-[10px] font-medium text-[#7A828E] whitespace-nowrap pb-1">{{ pt.label }}</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
-      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-3">
+      <!-- 5-Year Goals Rings Card -->
+      <div class="xl:col-span-4 mf-card p-5 sm:p-6 flex flex-col justify-between gap-4">
         <div class="flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <div class="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center">
-              <ShieldCheck class="w-4 h-4" />
-            </div>
-            <div>
-              <h3 class="text-sm font-bold text-slate-900">Fondo de Emergencia Familiar</h3>
-              <p class="text-[11px] text-slate-500">
-                Meta antes del 2.º bebé: {{ formatCop(props.dashboard.goals.emergencyTargetCop) }}
-              </p>
-            </div>
+          <div>
+            <h2 class="text-base font-bold text-[#191C1F]">Metas a 5 años</h2>
+            <p class="text-xs text-[#7A828E]">Horizonte 2027–2031 sin deudas</p>
           </div>
-          <span class="text-sm font-extrabold text-sky-600 tabular-nums">
-            {{ props.dashboard.goals.emergencyProgressPct }}%
-          </span>
-        </div>
-
-        <div class="h-3 bg-slate-100 rounded-full overflow-hidden">
-          <div
-            class="h-full bg-gradient-to-r from-sky-500 to-indigo-500 rounded-full transition-all duration-300"
-            :style="{ width: `${Math.min(100, props.dashboard.goals.emergencyProgressPct)}%` }"
-          />
-        </div>
-
-        <div class="flex items-center justify-between text-xs pt-1">
-          <span class="text-slate-600">
-            Saldo actual: <strong class="tabular-nums text-slate-900">{{ formatCop(props.dashboard.goals.emergencyPocketCop) }}</strong>
-          </span>
           <button
             type="button"
             @click="emit('go-savings')"
-            class="text-sky-600 hover:text-sky-700 font-semibold"
+            class="text-xs font-bold text-[#FF692D] hover:text-[#EA581C]"
           >
-            Ver bolsillos →
+            Bolsillos →
           </button>
         </div>
-      </div>
-    </section>
 
-    <!-- Detector de Fugas y Topes vs Mes Anterior -->
-    <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-3">
-      <div class="flex items-center justify-between">
-        <div>
-          <h3 class="text-base font-bold text-slate-900">Detector de Fugas y Topes</h3>
-          <p class="text-xs text-slate-500">
-            Comparado contra {{ formatPeriodLabel(props.dashboard.prevPeriodYm) }}. Toca una categoría para ver subcategorías.
-          </p>
-        </div>
-        <span
-          v-if="leakAlertsCount > 0"
-          class="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200"
-        >
-          <AlertTriangle class="w-3.5 h-3.5" /> {{ leakAlertsCount }} alerta{{ leakAlertsCount === 1 ? '' : 's' }}
-        </span>
-      </div>
-
-      <div class="space-y-2.5">
-        <div
-          v-for="cat in props.dashboard.leaks"
-          :key="cat.id"
-          class="border rounded-xl p-3 transition"
-          :class="
-            cat.alertLevel === 'over'
-              ? 'border-rose-200 bg-rose-50/40'
-              : cat.alertLevel === 'warning'
-                ? 'border-amber-200 bg-amber-50/40'
-                : 'border-slate-100 bg-slate-50/40'
-          "
-        >
-          <button type="button" @click="toggleExpand(cat.id)" class="w-full text-left space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <div class="min-w-0">
-                <div class="flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: cat.color }" />
-                  <span class="text-sm font-bold text-slate-900 truncate">{{ cat.name }}</span>
-                  <span
-                    class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-600"
-                  >
-                    {{ cat.kind === 'base_expense' ? 'Base' : 'Variable' }}
-                  </span>
-                </div>
-              </div>
-              <div class="flex items-center gap-2 shrink-0">
-                <div class="text-right">
-                  <div class="text-sm font-bold tabular-nums text-slate-900">
-                    {{ formatCop(cat.spentCop) }}
-                    <span v-if="cat.budgetCop" class="text-xs font-normal text-slate-500">
-                      / {{ formatCop(cat.budgetCop) }}
-                    </span>
-                  </div>
-                  <div
-                    v-if="cat.deltaVsPrevCop !== 0"
-                    class="inline-flex items-center gap-0.5 text-[11px] font-semibold tabular-nums"
-                    :class="cat.deltaVsPrevCop > 0 ? 'text-rose-600' : 'text-emerald-600'"
-                  >
-                    <ArrowUpRight v-if="cat.deltaVsPrevCop > 0" class="w-3 h-3" />
-                    <ArrowDownRight v-else class="w-3 h-3" />
-                    {{ cat.deltaVsPrevCop > 0 ? '+' : '' }}{{ formatCop(cat.deltaVsPrevCop) }} vs mes ant.
-                  </div>
-                </div>
-                <ChevronUp v-if="expandedCat === cat.id" class="w-4 h-4 text-slate-400" />
-                <ChevronDown v-else class="w-4 h-4 text-slate-400" />
-              </div>
-            </div>
-
-            <div v-if="cat.budgetCop" class="space-y-1">
-              <div class="h-2 bg-white rounded-full overflow-hidden border border-slate-200/70">
-                <div
-                  class="h-full rounded-full transition-all"
-                  :class="
-                    cat.alertLevel === 'over'
-                      ? 'bg-rose-500'
-                      : cat.alertLevel === 'warning'
-                        ? 'bg-amber-500'
-                        : 'bg-emerald-500'
-                  "
-                  :style="{ width: `${Math.min(100, cat.budgetPct ?? 0)}%` }"
+        <div class="space-y-4">
+          <!-- Goal 1: Casa Chía -->
+          <div class="p-3.5 rounded-2xl bg-[#F8F9FB] border border-[#EFEFF2] flex items-center gap-4">
+            <div class="relative w-16 h-16 shrink-0">
+              <svg viewBox="0 0 64 64" class="w-16 h-16 -rotate-90">
+                <circle cx="32" cy="32" r="26" fill="none" stroke="#E6E8EC" stroke-width="6" />
+                <circle
+                  cx="32"
+                  cy="32"
+                  r="26"
+                  fill="none"
+                  stroke="#10B981"
+                  stroke-width="6"
+                  stroke-linecap="round"
+                  :stroke-dasharray="RING_CIRC"
+                  :stroke-dashoffset="ringOffset(props.dashboard.goals.chiaProgressPct)"
                 />
-              </div>
-              <div class="flex justify-between text-[10px] text-slate-500">
-                <span>
-                  <template v-if="cat.pendingCop > 0">
-                    Incluye {{ formatCop(cat.pendingCop) }} pendiente(s)
-                  </template>
-                  <template v-else>Ejecución del tope mensual</template>
-                </span>
-                <span class="font-bold tabular-nums">{{ cat.budgetPct }}%</span>
-              </div>
-            </div>
-          </button>
-
-          <div v-if="expandedCat === cat.id && cat.subcategories.length > 0" class="mt-3 pt-2.5 border-t border-slate-200/70 space-y-1.5">
-            <div
-              v-for="sub in cat.subcategories"
-              :key="sub.id"
-              class="flex items-center justify-between text-xs px-1"
-            >
-              <span class="text-slate-700">{{ sub.name }}</span>
-              <span class="tabular-nums font-semibold" :class="sub.alertLevel === 'over' ? 'text-rose-600' : 'text-slate-800'">
-                {{ formatCop(sub.spentCop) }}
-                <span v-if="sub.budgetCop" class="text-[10px] font-normal text-slate-400">
-                  / {{ formatCop(sub.budgetCop) }}
-                </span>
+              </svg>
+              <span class="absolute inset-0 flex items-center justify-center text-xs font-extrabold tabular-nums text-[#191C1F]">
+                {{ props.dashboard.goals.chiaProgressPct }}%
               </span>
             </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5 text-sm font-bold text-[#191C1F]">
+                <Home class="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span class="truncate">Casa Chía 2031</span>
+              </div>
+              <div class="text-base font-extrabold tabular-nums text-[#191C1F] mt-0.5">
+                {{ formatCop(props.dashboard.goals.totalPatrimonyChiaCop) }}
+              </div>
+              <div class="text-[11px] text-[#6B7280] mt-0.5">
+                Meta {{ formatCop(props.dashboard.goals.chiaTargetCop) }} · Falta {{ formatCop(props.dashboard.goals.chiaRemainingCop) }}
+              </div>
+            </div>
+          </div>
+
+          <!-- Goal 2: Fondo Emergencia -->
+          <div class="p-3.5 rounded-2xl bg-[#F8F9FB] border border-[#EFEFF2] flex items-center gap-4">
+            <div class="relative w-16 h-16 shrink-0">
+              <svg viewBox="0 0 64 64" class="w-16 h-16 -rotate-90">
+                <circle cx="32" cy="32" r="26" fill="none" stroke="#E6E8EC" stroke-width="6" />
+                <circle
+                  cx="32"
+                  cy="32"
+                  r="26"
+                  fill="none"
+                  stroke="#FF692D"
+                  stroke-width="6"
+                  stroke-linecap="round"
+                  :stroke-dasharray="RING_CIRC"
+                  :stroke-dashoffset="ringOffset(props.dashboard.goals.emergencyProgressPct)"
+                />
+              </svg>
+              <span class="absolute inset-0 flex items-center justify-center text-xs font-extrabold tabular-nums text-[#191C1F]">
+                {{ props.dashboard.goals.emergencyProgressPct }}%
+              </span>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5 text-sm font-bold text-[#191C1F]">
+                <ShieldCheck class="w-3.5 h-3.5 text-[#FF692D] shrink-0" />
+                <span class="truncate">Fondo de Emergencia</span>
+              </div>
+              <div class="text-base font-extrabold tabular-nums text-[#191C1F] mt-0.5">
+                {{ formatCop(props.dashboard.goals.emergencyPocketCop) }}
+              </div>
+              <div class="text-[11px] text-[#6B7280] mt-0.5">
+                Meta antes del 2.º bebé: {{ formatCop(props.dashboard.goals.emergencyTargetCop) }}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5 pt-1 text-xs">
+          <div class="rounded-xl border border-[#EFEFF2] p-2.5">
+            <div class="text-[11px] text-[#7A828E]">Ahorro líquido</div>
+            <div class="font-extrabold tabular-nums text-[#191C1F] mt-0.5">{{ formatCop(props.dashboard.goals.liquidSavingsCop) }}</div>
+          </div>
+          <div class="rounded-xl border border-[#EFEFF2] p-2.5">
+            <div class="text-[11px] text-[#7A828E]">Apto San Carlos</div>
+            <div class="font-extrabold tabular-nums text-[#191C1F] mt-0.5">{{ formatCop(props.dashboard.goals.propertyEquityCop) }}</div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Evolución Últimos 12 Meses -->
-    <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-3">
-      <div class="flex items-center justify-between flex-wrap gap-2">
-        <div class="flex items-center gap-2">
-          <TrendingUp class="w-4 h-4 text-emerald-600" />
-          <h3 class="text-base font-bold text-slate-900">Evolución de los últimos 12 meses</h3>
+    <!-- Bento Row 2: Budget & Leaks (7 cols) + Donut & Upcoming & Recent (5 cols) -->
+    <section class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+      <!-- Budget & Leak Detector -->
+      <div class="xl:col-span-7 mf-card p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-base font-bold text-[#191C1F]">Presupuesto y Detector de Fugas</h2>
+              <span
+                v-if="leakAlertsCount > 0"
+                class="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200"
+              >
+                <AlertTriangle class="w-3 h-3" /> {{ leakAlertsCount }}
+              </span>
+            </div>
+            <p class="text-xs text-[#7A828E] mt-0.5">
+              Comparado contra {{ formatPeriodLabel(props.dashboard.prevPeriodYm) }}. Toca una fila para ver subcategorías.
+            </p>
+          </div>
+
+          <div class="inline-flex bg-[#F3F4F6] p-0.5 rounded-lg text-xs font-semibold">
+            <button
+              v-for="tab in [
+                { v: 'all', l: 'Todas' },
+                { v: 'variable_expense', l: 'Variables' },
+                { v: 'base_expense', l: 'Base' },
+              ]"
+              :key="tab.v"
+              type="button"
+              @click="leakFilter = tab.v as 'all' | 'variable_expense' | 'base_expense'"
+              class="px-2.5 py-1 rounded-md transition"
+              :class="leakFilter === tab.v ? 'bg-white text-[#191C1F] shadow-2xs' : 'text-[#606770] hover:text-[#191C1F]'"
+            >
+              {{ tab.l }}
+            </button>
+          </div>
         </div>
-        <div class="flex items-center gap-3 text-[11px] text-slate-500">
-          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs bg-emerald-500" /> Ingresos</span>
-          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs bg-blue-500" /> Gastos</span>
-          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs bg-teal-600" /> Ahorro</span>
+
+        <div class="divide-y divide-[#EFEFF2]">
+          <div v-for="cat in filteredLeaks" :key="cat.id" class="py-3 first:pt-1 last:pb-1">
+            <button type="button" @click="toggleExpand(cat.id)" class="w-full text-left space-y-2 group">
+              <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: cat.color }" />
+                  <span class="text-sm font-semibold text-[#191C1F] truncate group-hover:text-[#FF692D] transition">
+                    {{ cat.name }}
+                  </span>
+                  <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#F3F4F6] text-[#606770] shrink-0">
+                    {{ cat.kind === 'base_expense' ? 'Base' : 'Variable' }}
+                  </span>
+                </div>
+
+                <div class="flex items-center gap-3 shrink-0">
+                  <div class="text-right">
+                    <div class="text-sm font-bold tabular-nums text-[#191C1F]">
+                      {{ formatCop(cat.spentCop) }}
+                      <span v-if="cat.budgetCop" class="text-xs font-normal text-[#8A929E]">
+                        / {{ formatCop(cat.budgetCop) }}
+                      </span>
+                    </div>
+                    <div class="flex items-center justify-end gap-2 text-[11px] tabular-nums">
+                      <span
+                        v-if="cat.budgetCop"
+                        class="font-semibold"
+                        :class="
+                          cat.projectedCop > cat.budgetCop
+                            ? 'text-rose-600'
+                            : cat.alertLevel === 'warning'
+                              ? 'text-amber-700'
+                              : 'text-emerald-700'
+                        "
+                      >
+                        {{
+                          cat.projectedCop > cat.budgetCop
+                            ? `Pasado ${formatCop(cat.projectedCop - cat.budgetCop)}`
+                            : `Quedan ${formatCop(cat.budgetCop - cat.projectedCop)}`
+                        }}
+                      </span>
+                      <span
+                        v-if="cat.deltaVsPrevCop !== 0"
+                        class="inline-flex items-center gap-0.5 font-medium"
+                        :class="cat.deltaVsPrevCop > 0 ? 'text-rose-600' : 'text-emerald-600'"
+                      >
+                        <ArrowUpRight v-if="cat.deltaVsPrevCop > 0" class="w-3 h-3" />
+                        <ArrowDownRight v-else class="w-3 h-3" />
+                        {{ formatCop(Math.abs(cat.deltaVsPrevCop)) }}
+                      </span>
+                    </div>
+                  </div>
+                  <ChevronUp v-if="expandedCat === cat.id" class="w-4 h-4 text-[#9AA2AE]" />
+                  <ChevronDown v-else class="w-4 h-4 text-[#9AA2AE]" />
+                </div>
+              </div>
+
+              <div v-if="cat.budgetCop" class="space-y-1">
+                <div class="h-1.5 bg-[#EFEFF2] rounded-full overflow-hidden">
+                  <div
+                    class="h-full rounded-full transition-all"
+                    :class="
+                      cat.alertLevel === 'over'
+                        ? 'bg-rose-500'
+                        : cat.alertLevel === 'warning'
+                          ? 'bg-amber-500'
+                          : 'bg-emerald-500'
+                    "
+                    :style="{ width: `${Math.min(100, cat.budgetPct ?? 0)}%` }"
+                  />
+                </div>
+                <div v-if="cat.pendingCop > 0" class="text-[10px] text-[#7A828E]">
+                  Incluye {{ formatCop(cat.pendingCop) }} en recibos pendientes del mes ({{ cat.budgetPct }}% proyectado)
+                </div>
+              </div>
+            </button>
+
+            <div
+              v-if="expandedCat === cat.id && cat.subcategories.length > 0"
+              class="mt-2.5 ml-5 pl-3 border-l-2 border-[#EFEFF2] space-y-1.5"
+            >
+              <div
+                v-for="sub in cat.subcategories"
+                :key="sub.id"
+                class="flex items-center justify-between text-xs py-0.5"
+              >
+                <span class="text-[#5A626E]">{{ sub.name }}</span>
+                <span class="tabular-nums font-semibold" :class="sub.alertLevel === 'over' ? 'text-rose-600' : 'text-[#191C1F]'">
+                  {{ formatCop(sub.spentCop) }}
+                  <span v-if="sub.budgetCop" class="text-[11px] font-normal text-[#9AA2AE]">
+                    / {{ formatCop(sub.budgetCop) }}
+                  </span>
+                </span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="overflow-x-auto pb-1">
-        <div class="grid grid-cols-12 gap-1.5 min-w-[520px] h-36 items-end pt-2 border-b border-slate-200">
-          <div
-            v-for="pt in props.dashboard.history"
-            :key="pt.periodYm"
-            class="flex flex-col items-center h-full justify-end gap-1"
-            :title="`${pt.label}: Ingresos ${formatCop(pt.incomeCop)} | Gastos ${formatCop(pt.baseExpenseCop + pt.variableExpenseCop)} | Ahorro ${formatCop(pt.savingsNetCop)}`"
-          >
-            <div class="w-full flex items-end justify-center gap-0.5 flex-1">
-              <div class="w-2 bg-emerald-500 rounded-t-xs transition-all" :style="{ height: barHeight(pt.incomeCop) }" />
-              <div class="w-2 bg-blue-500 rounded-t-xs transition-all" :style="{ height: barHeight(pt.baseExpenseCop + pt.variableExpenseCop) }" />
-              <div class="w-2 bg-teal-600 rounded-t-xs transition-all" :style="{ height: barHeight(Math.max(0, pt.savingsNetCop)) }" />
+      <!-- Right Column: Donut + Upcoming Bills + Recent Transactions -->
+      <div class="xl:col-span-5 space-y-5">
+        <!-- Spending Donut -->
+        <div class="mf-card p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-[#191C1F]">Distribución de gastos reales</h3>
+            <span class="text-xs text-[#7A828E]">{{ formatPeriodLabel(props.dashboard.periodYm) }}</span>
+          </div>
+
+          <div v-if="donutSlices.total === 0" class="py-5 text-center space-y-2">
+            <p class="text-xs text-[#7A828E]">Todavía no has registrado gastos pagados en este mes.</p>
+            <button
+              type="button"
+              @click="emit('new-entry', 'variable_expense')"
+              class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#FFF2EC] text-[#D94E18] text-xs font-bold hover:bg-[#FFE4D6]"
+            >
+              <Plus class="w-3.5 h-3.5" /> Registrar primer gasto
+            </button>
+          </div>
+
+          <div v-else class="flex items-center gap-5">
+            <svg viewBox="0 0 112 112" class="w-28 h-28 shrink-0">
+              <circle cx="56" cy="56" r="44" fill="none" stroke="#EFEFF2" stroke-width="12" />
+              <circle
+                v-for="s in donutSlices.slices"
+                :key="s.id"
+                cx="56"
+                cy="56"
+                r="44"
+                fill="none"
+                :stroke="s.color"
+                stroke-width="12"
+                :stroke-dasharray="s.dash"
+                :stroke-dashoffset="s.offset"
+                transform="rotate(-90 56 56)"
+              />
+              <text x="56" y="54" text-anchor="middle" font-size="11" font-weight="800" fill="#191C1F">
+                {{ shortMillions(donutSlices.total) }}
+              </text>
+              <text x="56" y="68" text-anchor="middle" font-size="9" fill="#7A828E">Gastado</text>
+            </svg>
+            <div class="flex-1 space-y-2 text-xs min-w-0">
+              <div v-for="s in donutSlices.slices" :key="s.id" class="flex items-center justify-between gap-2">
+                <span class="flex items-center gap-1.5 truncate text-[#4F5662]">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: s.color }" />
+                  <span class="truncate">{{ s.name }}</span>
+                </span>
+                <span class="tabular-nums font-bold text-[#191C1F] shrink-0">{{ s.pct }}%</span>
+              </div>
             </div>
-            <span class="text-[10px] text-slate-500 whitespace-nowrap">{{ pt.label }}</span>
+          </div>
+        </div>
+
+        <!-- Upcoming Recurring Bills -->
+        <div class="mf-card p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <CalendarClock class="w-4 h-4 text-[#FF692D]" />
+              <h3 class="text-sm font-bold text-[#191C1F]">Próximos pagos base</h3>
+            </div>
+            <button
+              type="button"
+              @click="emit('go-checklist')"
+              class="text-xs font-bold text-[#FF692D] hover:text-[#EA581C]"
+            >
+              Ver todos →
+            </button>
+          </div>
+
+          <p v-if="pendingPreview.length === 0" class="text-xs text-emerald-700 bg-emerald-50 rounded-xl p-3 font-medium">
+            Todos los pagos base de este mes están al día.
+          </p>
+
+          <div v-else class="divide-y divide-[#EFEFF2]">
+            <div
+              v-for="item in pendingPreview"
+              :key="item.id"
+              class="py-2.5 flex items-center justify-between gap-2 text-xs"
+            >
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-9 py-1 text-center rounded-lg bg-[#F6F7F9] border border-[#E6E8EC] text-[10px] font-bold text-[#4F5662] shrink-0">
+                  Día {{ item.due_day }}
+                </span>
+                <span class="font-semibold text-[#191C1F] truncate">{{ item.title }}</span>
+              </div>
+              <span class="font-bold tabular-nums text-[#191C1F] shrink-0">{{ formatCop(item.expected_amount_cop) }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Recent Movements -->
+        <div class="mf-card p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-[#191C1F]">Últimos movimientos</h3>
+            <button
+              type="button"
+              @click="emit('go-transactions')"
+              class="text-xs font-bold text-[#FF692D] hover:text-[#EA581C]"
+            >
+              Ver lista →
+            </button>
+          </div>
+
+          <p v-if="recentTx.length === 0" class="text-xs text-[#7A828E] py-2">
+            Aún no hay movimientos registrados en {{ formatPeriodLabel(props.dashboard.periodYm) }}.
+          </p>
+
+          <div v-else class="divide-y divide-[#EFEFF2]">
+            <div
+              v-for="tx in recentTx"
+              :key="tx.id"
+              class="py-2.5 flex items-center justify-between gap-2 text-xs"
+            >
+              <div class="min-w-0">
+                <div class="font-semibold text-[#191C1F] truncate">
+                  {{ tx.description || catMap.get(tx.category_id)?.name }}
+                </div>
+                <div class="text-[11px] text-[#7A828E] truncate">
+                  {{ tx.tx_date }} · {{ tx.subcategory_id ? subMap.get(tx.subcategory_id)?.name : catMap.get(tx.category_id)?.name }} · {{ tx.registered_by_name }}
+                </div>
+              </div>
+              <span
+                class="font-bold tabular-nums shrink-0"
+                :class="tx.kind === 'income' ? 'text-emerald-600' : tx.kind === 'savings' ? 'text-teal-700' : 'text-[#191C1F]'"
+              >
+                {{ tx.kind === 'income' ? '+' : tx.kind === 'savings' ? (tx.pocket_direction === 1 ? '+' : '-') : '-' }}{{ formatCop(tx.amount_cop) }}
+              </span>
+            </div>
           </div>
         </div>
       </div>

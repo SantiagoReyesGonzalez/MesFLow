@@ -1,19 +1,19 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import {
-  CheckSquare,
+  CalendarClock,
   ChevronLeft,
   ChevronRight,
   Cloud,
   Database,
-  LayoutDashboard,
-  List,
+  LayoutGrid,
   LogOut,
-  PiggyBank,
   Plus,
-  Tags,
+  Receipt,
+  SlidersHorizontal,
+  Target,
 } from 'lucide-vue-next';
-import { formatPeriodLabel } from '@shared/finance';
+import { currentBogotaPeriod, formatPeriodLabel } from '@shared/finance';
 import type { Category, EntryKind, GoalsSetting, Subcategory, TransactionRecord } from '@shared/types';
 import BaseChecklistView from './components/BaseChecklistView.vue';
 import CategoriesView from './components/CategoriesView.vue';
@@ -32,13 +32,17 @@ const editingTx = ref<TransactionRecord | null>(null);
 const entryInitialKind = ref<EntryKind>('variable_expense');
 const entryInitialPocketId = ref<string | null>(null);
 
-const navItems: Array<{ id: ActiveTab; label: string; icon: unknown }> = [
-  { id: 'dashboard', label: 'Inicio', icon: LayoutDashboard },
-  { id: 'checklist', label: 'Base', icon: CheckSquare },
-  { id: 'transactions', label: 'Lista', icon: List },
-  { id: 'categories', label: 'Categorías', icon: Tags },
-  { id: 'savings', label: 'Ahorros', icon: PiggyBank },
+const navItems: Array<{ id: ActiveTab; label: string; shortLabel: string; subtitle: string; icon: unknown }> = [
+  { id: 'dashboard', label: 'Resumen', shortLabel: 'Resumen', subtitle: 'Panorama del mes, flujo de caja y metas 2031', icon: LayoutGrid },
+  { id: 'checklist', label: 'Gastos Base', shortLabel: 'Base', subtitle: 'Pagos fijos mensuales y vencimientos', icon: CalendarClock },
+  { id: 'transactions', label: 'Movimientos', shortLabel: 'Movim.', subtitle: 'Historial completo y búsqueda por persona', icon: Receipt },
+  { id: 'categories', label: 'Presupuesto', shortLabel: 'Categorías', subtitle: 'Categorías, subcategorías, topes y plantilla fija', icon: SlidersHorizontal },
+  { id: 'savings', label: 'Metas y Drive', shortLabel: 'Metas', subtitle: 'Bolsillos Casa Chía, hogar y respaldos eternos', icon: Target },
 ];
+
+const currentNav = computed(() => navItems.find((n) => n.id === app.activeTab.value) ?? navItems[0]);
+const pendingCount = computed(() => app.checklist.value.filter((i) => i.status === 'pending').length);
+const isCurrentMonth = computed(() => app.periodYm.value === currentBogotaPeriod());
 
 function openNewEntry(kind: EntryKind = 'variable_expense', pocketId: string | null = null) {
   editingTx.value = null;
@@ -184,7 +188,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div v-if="!app.authChecked.value" class="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center text-sm">
+  <div v-if="!app.authChecked.value" class="min-h-screen bg-[#F6F7F9] text-[#606770] flex items-center justify-center text-sm font-medium">
     Cargando MesFlow...
   </div>
 
@@ -196,192 +200,278 @@ onMounted(() => {
     @dev-login="app.devLogin()"
   />
 
-  <div v-else class="min-h-screen bg-slate-50 pb-24 sm:pb-10">
-    <!-- Top Bar -->
-    <header class="sticky top-0 z-30 bg-slate-950 text-white border-b border-slate-800">
-      <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2.5">
-          <img src="/icon.svg" alt="MesFlow" class="w-8 h-8 rounded-lg" />
-          <div>
-            <h1 class="text-base font-extrabold leading-none">MesFlow</h1>
-            <div class="flex items-center gap-1 text-[10px] text-slate-400 mt-0.5">
-              <Cloud v-if="app.driveStatus.value.connected" class="w-3 h-3 text-emerald-400" />
-              <Database v-else class="w-3 h-3 text-sky-400" />
-              <span>{{ app.driveStatus.value.connected ? 'SQL + Drive' : 'SQL D1 activo' }}</span>
-              <span v-if="app.user.value">· {{ app.user.value.display_name }}</span>
+  <div v-else class="min-h-screen bg-[#F6F7F9] text-[#191C1F] flex flex-col lg:flex-row">
+    <!-- Desktop Fixed Left Sidebar (Monarch Money Style) -->
+    <aside class="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-white border-r border-[#E6E8EC] z-30">
+      <div class="px-5 py-5 flex items-center gap-3">
+        <img src="/icon.svg" alt="MesFlow" class="w-9 h-9 rounded-xl shadow-xs" />
+        <div>
+          <div class="font-display font-extrabold text-base tracking-tight text-[#191C1F] leading-none">MesFlow</div>
+          <div class="text-[11px] text-[#7A828E] mt-1">Santiago y Laura</div>
+        </div>
+      </div>
+
+      <div class="px-4 pb-3">
+        <button
+          type="button"
+          @click="openNewEntry('variable_expense')"
+          class="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#FF692D] hover:bg-[#EA581C] text-white text-xs font-bold shadow-xs transition"
+        >
+          <Plus class="w-4 h-4 stroke-[2.5]" />
+          <span>Agregar movimiento</span>
+        </button>
+      </div>
+
+      <nav class="flex-1 px-3 py-2 space-y-1">
+        <button
+          v-for="item in navItems"
+          :key="item.id"
+          type="button"
+          @click="app.activeTab.value = item.id"
+          class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] font-semibold transition"
+          :class="
+            app.activeTab.value === item.id
+              ? 'bg-[#FFF2EC] text-[#D94E18]'
+              : 'text-[#4F5662] hover:bg-[#F6F7F9] hover:text-[#191C1F]'
+          "
+        >
+          <span class="inline-flex items-center gap-3">
+            <component
+              :is="item.icon"
+              class="w-[18px] h-[18px]"
+              :class="app.activeTab.value === item.id ? 'text-[#FF692D]' : 'text-[#8A929E]'"
+            />
+            <span>{{ item.label }}</span>
+          </span>
+          <span
+            v-if="item.id === 'checklist' && pendingCount > 0"
+            class="px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums"
+            :class="app.activeTab.value === 'checklist' ? 'bg-[#FF692D] text-white' : 'bg-amber-100 text-amber-800'"
+          >
+            {{ pendingCount }}
+          </span>
+        </button>
+      </nav>
+
+      <!-- Sidebar Footer: Drive Status & User -->
+      <div class="p-4 border-t border-[#EFEFF2] space-y-3">
+        <button
+          type="button"
+          @click="app.activeTab.value = 'savings'"
+          class="w-full text-left p-3 rounded-xl border transition flex items-center gap-2.5"
+          :class="
+            app.driveStatus.value.connected
+              ? 'bg-emerald-50/70 border-emerald-200/80 hover:bg-emerald-50'
+              : 'bg-[#F8F9FB] border-[#E6E8EC] hover:border-[#CBD2DC]'
+          "
+        >
+          <Cloud v-if="app.driveStatus.value.connected" class="w-4 h-4 text-emerald-600 shrink-0" />
+          <Database v-else class="w-4 h-4 text-[#FF692D] shrink-0" />
+          <div class="min-w-0">
+            <div class="text-xs font-bold text-[#191C1F] truncate">
+              {{ app.driveStatus.value.connected ? 'Drive sincronizado' : 'SQL D1 activo' }}
+            </div>
+            <div class="text-[11px] text-[#606770] truncate">
+              {{ app.driveStatus.value.connected ? 'Copia automática activa' : 'Conectar copia Drive →' }}
             </div>
           </div>
-        </div>
+        </button>
 
-        <!-- Month Switcher -->
-        <div class="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-xl px-1.5 py-1">
-          <button
-            type="button"
-            @click="app.changeMonth(-1)"
-            class="p-1 text-slate-400 hover:text-white rounded-lg"
-            title="Mes anterior"
-          >
-            <ChevronLeft class="w-4 h-4" />
-          </button>
-          <span class="text-xs sm:text-sm font-bold min-w-[106px] text-center">
-            {{ formatPeriodLabel(app.periodYm.value) }}
-          </span>
-          <button
-            type="button"
-            @click="app.changeMonth(1)"
-            class="p-1 text-slate-400 hover:text-white rounded-lg"
-            title="Mes siguiente"
-          >
-            <ChevronRight class="w-4 h-4" />
-          </button>
-        </div>
-
-        <div class="flex items-center gap-1.5">
-          <button
-            type="button"
-            @click="openNewEntry('variable_expense')"
-            class="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition"
-          >
-            <Plus class="w-4 h-4" /> Registrar
-          </button>
+        <div class="flex items-center justify-between px-1">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-full bg-[#191C1F] text-white text-xs font-bold flex items-center justify-center shrink-0">
+              {{ (app.user.value?.display_name ?? 'S').slice(0, 1).toUpperCase() }}
+            </div>
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-[#191C1F] truncate">{{ app.user.value?.display_name }}</div>
+              <div class="text-[11px] text-[#7A828E] truncate">{{ app.user.value?.email }}</div>
+            </div>
+          </div>
           <button
             type="button"
             @click="app.logout()"
             title="Cerrar sesión"
-            class="p-2 text-slate-400 hover:text-white rounded-lg"
+            class="p-1.5 text-[#8A929E] hover:text-[#191C1F] rounded-lg hover:bg-[#F3F4F6]"
           >
             <LogOut class="w-4 h-4" />
           </button>
         </div>
       </div>
+    </aside>
 
-      <!-- Desktop Tabs -->
-      <nav class="hidden sm:block bg-slate-900/70 border-t border-slate-800/80">
-        <div class="max-w-5xl mx-auto px-4 flex gap-1">
-          <button
-            v-for="item in navItems"
-            :key="item.id"
-            type="button"
-            @click="app.activeTab.value = item.id"
-            class="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold border-b-2 transition"
-            :class="
-              app.activeTab.value === item.id
-                ? 'border-emerald-400 text-emerald-300'
-                : 'border-transparent text-slate-400 hover:text-white'
-            "
-          >
-            <component :is="item.icon" class="w-4 h-4" />
-            <span>{{ item.label }}</span>
-          </button>
+    <!-- Main Workspace Area -->
+    <div class="flex-1 lg:pl-64 flex flex-col min-w-0 pb-24 lg:pb-10">
+      <!-- Clean Top Header -->
+      <header class="sticky top-0 z-20 bg-[#F6F7F9]/90 backdrop-blur-md border-b border-[#E6E8EC]/80">
+        <div class="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <img src="/icon.svg" alt="MesFlow" class="w-8 h-8 rounded-lg lg:hidden shrink-0" />
+            <div class="min-w-0">
+              <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-[#191C1F] truncate">
+                {{ currentNav.label }}
+              </h1>
+              <p class="hidden sm:block text-xs text-[#6B7280] truncate">{{ currentNav.subtitle }}</p>
+            </div>
+          </div>
+
+          <!-- Month Switcher + Actions -->
+          <div class="flex items-center gap-2 shrink-0">
+            <div class="inline-flex items-center bg-white border border-[#E2E5EA] rounded-xl p-1 shadow-2xs">
+              <button
+                type="button"
+                @click="app.changeMonth(-1)"
+                class="p-1.5 text-[#606770] hover:text-[#191C1F] hover:bg-[#F6F7F9] rounded-lg transition"
+                title="Mes anterior"
+              >
+                <ChevronLeft class="w-4 h-4" />
+              </button>
+              <span class="px-2 sm:px-3 text-xs sm:text-sm font-bold text-[#191C1F] min-w-[108px] sm:min-w-[126px] text-center">
+                {{ formatPeriodLabel(app.periodYm.value) }}
+              </span>
+              <button
+                type="button"
+                @click="app.changeMonth(1)"
+                class="p-1.5 text-[#606770] hover:text-[#191C1F] hover:bg-[#F6F7F9] rounded-lg transition"
+                title="Mes siguiente"
+              >
+                <ChevronRight class="w-4 h-4" />
+              </button>
+            </div>
+
+            <button
+              v-if="!isCurrentMonth"
+              type="button"
+              @click="app.setPeriod(currentBogotaPeriod())"
+              class="hidden sm:inline-flex px-3 py-2 rounded-xl bg-white border border-[#E2E5EA] hover:border-[#CBD2DC] text-xs font-semibold text-[#4A525D]"
+            >
+              Hoy
+            </button>
+
+            <button
+              type="button"
+              @click="app.logout()"
+              title="Cerrar sesión"
+              class="lg:hidden p-2 bg-white border border-[#E2E5EA] text-[#606770] rounded-xl"
+            >
+              <LogOut class="w-4 h-4" />
+            </button>
+          </div>
         </div>
-      </nav>
-    </header>
+      </header>
 
-    <!-- Toast -->
-    <div
-      v-if="app.toast.value"
-      class="fixed top-16 right-4 z-50 px-4 py-2.5 rounded-xl text-xs font-bold shadow-xl border"
-      :class="
-        app.toast.value.type === 'ok'
-          ? 'bg-emerald-600 text-white border-emerald-500'
-          : 'bg-rose-600 text-white border-rose-500'
-      "
-    >
-      {{ app.toast.value.text }}
-    </div>
-
-    <!-- Main Content -->
-    <main class="max-w-5xl mx-auto px-4 py-5">
-      <div v-if="app.loading.value && !app.dashboard.value" class="py-12 text-center text-sm text-slate-500">
-        Cargando tu mes...
+      <!-- Toast Notification -->
+      <div
+        v-if="app.toast.value"
+        class="fixed top-20 right-5 z-50 px-4 py-2.5 rounded-xl text-xs font-bold shadow-lg border"
+        :class="
+          app.toast.value.type === 'ok'
+            ? 'bg-[#191C1F] text-white border-[#2E343B]'
+            : 'bg-rose-600 text-white border-rose-500'
+        "
+      >
+        {{ app.toast.value.text }}
       </div>
 
-      <template v-else-if="app.dashboard.value">
-        <DashboardView
-          v-if="app.activeTab.value === 'dashboard'"
-          :dashboard="app.dashboard.value"
-          @go-checklist="app.activeTab.value = 'checklist'"
-          @go-savings="app.activeTab.value = 'savings'"
-        />
+      <!-- Main Page Content -->
+      <main class="max-w-[1360px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 flex-1">
+        <div v-if="app.loading.value && !app.dashboard.value" class="py-16 text-center text-sm text-[#6B7280]">
+          Cargando información de {{ formatPeriodLabel(app.periodYm.value) }}...
+        </div>
 
-        <BaseChecklistView
-          v-else-if="app.activeTab.value === 'checklist'"
-          :period-ym="app.periodYm.value"
-          :checklist="app.checklist.value"
-          :busy="app.busy.value"
-          @pay="handlePayChecklist"
-          @reopen="handleReopenChecklist"
-          @skip="handleSkipChecklist"
-        />
+        <template v-else-if="app.dashboard.value">
+          <DashboardView
+            v-if="app.activeTab.value === 'dashboard'"
+            :dashboard="app.dashboard.value"
+            :checklist="app.checklist.value"
+            :transactions="app.transactions.value"
+            :categories="app.categories.value"
+            :subcategories="app.subcategories.value"
+            @go-checklist="app.activeTab.value = 'checklist'"
+            @go-savings="app.activeTab.value = 'savings'"
+            @go-transactions="app.activeTab.value = 'transactions'"
+            @new-entry="(k) => openNewEntry(k)"
+          />
 
-        <TransactionsView
-          v-else-if="app.activeTab.value === 'transactions'"
-          :transactions="app.transactions.value"
-          :categories="app.categories.value"
-          :subcategories="app.subcategories.value"
-          :pockets="app.pockets.value"
-          :busy="app.busy.value"
-          @edit="openEditEntry"
-          @delete="handleDeleteTx"
-        />
+          <BaseChecklistView
+            v-else-if="app.activeTab.value === 'checklist'"
+            :period-ym="app.periodYm.value"
+            :checklist="app.checklist.value"
+            :busy="app.busy.value"
+            @pay="handlePayChecklist"
+            @reopen="handleReopenChecklist"
+            @skip="handleSkipChecklist"
+          />
 
-        <CategoriesView
-          v-else-if="app.activeTab.value === 'categories'"
-          :categories="app.categories.value"
-          :subcategories="app.subcategories.value"
-          :templates="app.templates.value"
-          :busy="app.busy.value"
-          @create-category="handleCreateCategory"
-          @update-category="handleUpdateCategory"
-          @create-subcategory="handleCreateSubcategory"
-          @update-subcategory="handleUpdateSubcategory"
-          @create-template="handleCreateTemplate"
-          @delete-template="handleDeleteTemplate"
-        />
+          <TransactionsView
+            v-else-if="app.activeTab.value === 'transactions'"
+            :transactions="app.transactions.value"
+            :categories="app.categories.value"
+            :subcategories="app.subcategories.value"
+            :pockets="app.pockets.value"
+            :busy="app.busy.value"
+            @new-entry="openNewEntry('variable_expense')"
+            @edit="openEditEntry"
+            @delete="handleDeleteTx"
+          />
 
-        <SavingsAndBackupView
-          v-else-if="app.activeTab.value === 'savings' && app.user.value"
-          :goals="app.dashboard.value.goals"
-          :goals-setting="app.goalsSetting.value"
-          :household-users="app.householdUsers.value"
-          :current-user="app.user.value"
-          :drive-status="app.driveStatus.value"
-          :oauth-configured="app.oauthConfigured.value"
-          :busy="app.busy.value"
-          @deposit-pocket="(pid) => openNewEntry('savings', pid)"
-          @update-pocket-initial="handleUpdatePocketInitial"
-          @update-goals="handleUpdateGoals"
-          @add-user="handleAddUser"
-          @toggle-user="handleToggleUser"
-          @drive-sync="handleDriveSync"
-          @restore-json="handleRestoreJson"
-        />
-      </template>
-    </main>
+          <CategoriesView
+            v-else-if="app.activeTab.value === 'categories'"
+            :categories="app.categories.value"
+            :subcategories="app.subcategories.value"
+            :templates="app.templates.value"
+            :busy="app.busy.value"
+            @create-category="handleCreateCategory"
+            @update-category="handleUpdateCategory"
+            @create-subcategory="handleCreateSubcategory"
+            @update-subcategory="handleUpdateSubcategory"
+            @create-template="handleCreateTemplate"
+            @delete-template="handleDeleteTemplate"
+          />
+
+          <SavingsAndBackupView
+            v-else-if="app.activeTab.value === 'savings' && app.user.value"
+            :goals="app.dashboard.value.goals"
+            :goals-setting="app.goalsSetting.value"
+            :household-users="app.householdUsers.value"
+            :current-user="app.user.value"
+            :drive-status="app.driveStatus.value"
+            :oauth-configured="app.oauthConfigured.value"
+            :busy="app.busy.value"
+            @deposit-pocket="(pid) => openNewEntry('savings', pid)"
+            @update-pocket-initial="handleUpdatePocketInitial"
+            @update-goals="handleUpdateGoals"
+            @add-user="handleAddUser"
+            @toggle-user="handleToggleUser"
+            @drive-sync="handleDriveSync"
+            @restore-json="handleRestoreJson"
+          />
+        </template>
+      </main>
+    </div>
 
     <!-- Mobile Floating Action Button -->
     <button
       type="button"
       @click="openNewEntry('variable_expense')"
-      class="sm:hidden fixed right-4 bottom-20 z-40 w-14 h-14 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-xl flex items-center justify-center active:scale-95 transition"
-      aria-label="Registrar movimiento"
+      class="lg:hidden fixed right-4 bottom-20 z-40 w-14 h-14 rounded-full bg-[#FF692D] hover:bg-[#EA581C] text-white shadow-xl flex items-center justify-center active:scale-95 transition"
+      aria-label="Agregar movimiento"
     >
       <Plus class="w-7 h-7 stroke-[2.5]" />
     </button>
 
     <!-- Mobile Bottom Navigation -->
-    <nav class="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 pb-safe">
+    <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E6E8EC] pb-safe">
       <div class="grid grid-cols-5">
         <button
           v-for="item in navItems"
           :key="item.id"
           type="button"
           @click="app.activeTab.value = item.id"
-          class="flex flex-col items-center justify-center py-2.5 gap-0.5 text-[10px] font-bold transition"
-          :class="app.activeTab.value === item.id ? 'text-emerald-600' : 'text-slate-400'"
+          class="flex flex-col items-center justify-center py-2.5 gap-0.5 text-[10px] font-bold transition relative"
+          :class="app.activeTab.value === item.id ? 'text-[#FF692D]' : 'text-[#8A929E]'"
         >
           <component :is="item.icon" class="w-5 h-5" />
-          <span>{{ item.label }}</span>
+          <span>{{ item.shortLabel }}</span>
         </button>
       </div>
     </nav>

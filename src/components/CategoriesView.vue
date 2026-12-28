@@ -24,7 +24,7 @@ const emit = defineEmits<{
 const newCatName = ref('');
 const newCatKind = ref<EntryKind>('variable_expense');
 const newCatBudget = ref('');
-const newCatColor = ref('#3b82f6');
+const newCatColor = ref('#FF692D');
 
 const subDraftName = ref<Record<string, string>>({});
 const subDraftBudget = ref<Record<string, string>>({});
@@ -39,16 +39,22 @@ const activeCategories = computed(() => props.categories.filter((c) => c.is_arch
 const baseCategories = computed(() => activeCategories.value.filter((c) => c.kind === 'base_expense'));
 const activeTemplates = computed(() => props.templates.filter((t) => t.is_active === 1));
 
+const groupedSections = computed(() => {
+  const sections: Array<{ kind: EntryKind; title: string; subtitle: string }> = [
+    { kind: 'base_expense', title: 'Gastos Base (Fijos / Esenciales)', subtitle: 'Servicios, mercado, hijos, universidad y transporte' },
+    { kind: 'variable_expense', title: 'Gastos Variables / Fugas', subtitle: 'Domicilios, salidas y gustos con topes mensuales' },
+    { kind: 'income', title: 'Ingresos del Hogar', subtitle: 'Sueldos, primas, cesantías y extras' },
+    { kind: 'savings', title: 'Ahorros', subtitle: 'Abonos hacia bolsillos y patrimonio' },
+  ];
+  return sections.map((s) => ({
+    ...s,
+    items: activeCategories.value.filter((c) => c.kind === s.kind),
+  }));
+});
+
 const tplSubOptions = computed(() =>
   props.subcategories.filter((s) => s.category_id === (tplCategoryId.value || baseCategories.value[0]?.id) && s.is_archived === 0)
 );
-
-function kindLabel(k: EntryKind): string {
-  if (k === 'income') return 'Ingreso';
-  if (k === 'base_expense') return 'Gasto Base';
-  if (k === 'variable_expense') return 'Gasto Variable';
-  return 'Ahorro';
-}
 
 function submitCategory() {
   if (newCatName.value.trim().length < 2) return;
@@ -102,189 +108,205 @@ function submitTemplate() {
 </script>
 
 <template>
-  <div class="space-y-5">
-    <!-- New Category -->
-    <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-3">
-      <div class="flex items-center gap-2">
-        <FolderPlus class="w-4 h-4 text-emerald-600" />
-        <h3 class="text-base font-bold text-slate-900">Agregar nueva categoría</h3>
-      </div>
-      <form @submit.prevent="submitCategory" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-        <input
-          type="text"
-          v-model="newCatName"
-          placeholder="Nombre (ej. Mascotas, Salud extra)"
-          class="sm:col-span-4 px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl"
-        />
-        <select v-model="newCatKind" class="sm:col-span-3 px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl">
-          <option value="base_expense">Gasto Base</option>
-          <option value="variable_expense">Gasto Variable</option>
-          <option value="income">Ingreso</option>
-          <option value="savings">Ahorro</option>
-        </select>
-        <input
-          type="text"
-          inputmode="numeric"
-          :value="newCatBudget"
-          @input="newCatBudget = formatCopInput(($event.target as HTMLInputElement).value)"
-          placeholder="Tope mensual (opc.)"
-          class="sm:col-span-3 px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl tabular-nums"
-        />
-        <div class="sm:col-span-2 flex gap-2">
-          <input type="color" v-model="newCatColor" class="w-10 h-10 rounded-lg border border-slate-200 p-0.5 cursor-pointer" />
-          <button
-            type="submit"
-            :disabled="props.busy"
-            class="flex-1 px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-sm font-bold"
-          >
-            Crear
-          </button>
+  <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+    <!-- Left 8 Cols: New Category + Grouped Categories -->
+    <div class="xl:col-span-8 space-y-5">
+      <section class="mf-card p-5 space-y-3">
+        <div class="flex items-center gap-2">
+          <FolderPlus class="w-4 h-4 text-[#FF692D]" />
+          <h2 class="text-sm font-bold text-[#191C1F]">Nueva categoría</h2>
         </div>
-      </form>
-    </section>
-
-    <!-- Categories & Subcategories -->
-    <section class="space-y-3">
-      <div
-        v-for="cat in activeCategories"
-        :key="cat.id"
-        class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-3"
-      >
-        <div class="flex items-center justify-between gap-2 flex-wrap">
-          <div class="flex items-center gap-2">
-            <span class="w-3 h-3 rounded-full" :style="{ backgroundColor: cat.color }" />
-            <h4 class="text-sm font-bold text-slate-900">{{ cat.name }}</h4>
-            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-              {{ kindLabel(cat.kind) }}
-            </span>
-          </div>
-          <div class="flex items-center gap-2">
-            <button
-              v-if="cat.kind === 'base_expense' || cat.kind === 'variable_expense'"
-              type="button"
-              @click="editCatBudget(cat)"
-              class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 hover:border-slate-400 tabular-nums"
-            >
-              Tope: {{ cat.monthly_budget_cop ? formatCop(cat.monthly_budget_cop) : 'Sin tope' }}
-            </button>
-            <button
-              type="button"
-              @click="emit('update-category', cat.id, { is_archived: 1 })"
-              title="Archivar (conserva historial)"
-              class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg"
-            >
-              <Archive class="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        <div class="flex flex-wrap gap-1.5">
-          <span
-            v-for="sub in props.subcategories.filter((s) => s.category_id === cat.id && s.is_archived === 0)"
-            :key="sub.id"
-            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs bg-slate-50 border border-slate-200 text-slate-700"
-          >
-            {{ sub.name }}
-            <span v-if="sub.monthly_budget_cop" class="text-[10px] text-slate-400 tabular-nums">
-              ({{ formatCop(sub.monthly_budget_cop) }})
-            </span>
-            <button
-              type="button"
-              @click="emit('update-subcategory', sub.id, { is_archived: 1 })"
-              class="text-slate-400 hover:text-rose-600"
-              title="Archivar subcategoría"
-            >
-              ×
-            </button>
-          </span>
-        </div>
-
-        <form @submit.prevent="submitSubcategory(cat.id)" class="flex gap-2">
+        <form @submit.prevent="submitCategory" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
           <input
             type="text"
-            v-model="subDraftName[cat.id]"
-            placeholder="Agregar subcategoría..."
-            class="flex-1 px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+            v-model="newCatName"
+            placeholder="Nombre (ej. Salud extra, Mascotas)"
+            class="sm:col-span-4 px-3 py-2 text-sm bg-[#F8F9FB] border border-[#E2E5EA] rounded-xl focus:outline-none focus:bg-white focus:border-[#FF692D]"
           />
+          <select v-model="newCatKind" class="sm:col-span-3 px-3 py-2 text-sm bg-[#F8F9FB] border border-[#E2E5EA] rounded-xl">
+            <option value="base_expense">Gasto Base</option>
+            <option value="variable_expense">Gasto Variable</option>
+            <option value="income">Ingreso</option>
+            <option value="savings">Ahorro</option>
+          </select>
           <input
             type="text"
             inputmode="numeric"
-            :value="subDraftBudget[cat.id] ?? ''"
-            @input="subDraftBudget[cat.id] = formatCopInput(($event.target as HTMLInputElement).value)"
-            placeholder="Tope (opc.)"
-            class="w-28 px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg tabular-nums"
+            :value="newCatBudget"
+            @input="newCatBudget = formatCopInput(($event.target as HTMLInputElement).value)"
+            placeholder="Tope mensual (opc.)"
+            class="sm:col-span-3 px-3 py-2 text-sm bg-[#F8F9FB] border border-[#E2E5EA] rounded-xl tabular-nums"
           />
-          <button
-            type="submit"
-            :disabled="props.busy"
-            class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1"
-          >
-            <Plus class="w-3.5 h-3.5" /> Añadir
-          </button>
+          <div class="sm:col-span-2 flex gap-2">
+            <input type="color" v-model="newCatColor" class="w-10 h-10 rounded-xl border border-[#E2E5EA] p-0.5 cursor-pointer bg-white" />
+            <button
+              type="submit"
+              :disabled="props.busy"
+              class="flex-1 px-3 py-2 bg-[#FF692D] hover:bg-[#EA581C] text-white rounded-xl text-xs font-bold transition"
+            >
+              Crear
+            </button>
+          </div>
         </form>
-      </div>
-    </section>
+      </section>
 
-    <!-- Recurring Fixed Expense Templates -->
-    <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-3">
+      <section v-for="sec in groupedSections" :key="sec.kind" class="mf-card overflow-hidden">
+        <div class="px-5 py-3.5 bg-[#F8F9FB] border-b border-[#EFEFF2]">
+          <h3 class="text-sm font-bold text-[#191C1F]">{{ sec.title }}</h3>
+          <p class="text-[11px] text-[#7A828E]">{{ sec.subtitle }}</p>
+        </div>
+
+        <div class="divide-y divide-[#EFEFF2]">
+          <div v-for="cat in sec.items" :key="cat.id" class="p-4 sm:px-5 space-y-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div class="flex items-center gap-2.5">
+                <span class="w-3 h-3 rounded-full" :style="{ backgroundColor: cat.color }" />
+                <span class="text-sm font-bold text-[#191C1F]">{{ cat.name }}</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <button
+                  v-if="cat.kind === 'base_expense' || cat.kind === 'variable_expense'"
+                  type="button"
+                  @click="editCatBudget(cat)"
+                  class="text-xs font-semibold px-3 py-1 rounded-lg bg-[#F8F9FB] border border-[#E2E5EA] hover:border-[#191C1F] text-[#191C1F] tabular-nums transition"
+                >
+                  Tope: {{ cat.monthly_budget_cop ? formatCop(cat.monthly_budget_cop) : 'Sin tope' }}
+                </button>
+                <button
+                  type="button"
+                  @click="emit('update-category', cat.id, { is_archived: 1 })"
+                  title="Archivar (conserva historial)"
+                  class="p-1.5 text-[#9AA2AE] hover:text-rose-600 rounded-lg"
+                >
+                  <Archive class="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5">
+              <span
+                v-for="sub in props.subcategories.filter((s) => s.category_id === cat.id && s.is_archived === 0)"
+                :key="sub.id"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs bg-[#F6F7F9] border border-[#E6E8EC] text-[#4A525D]"
+              >
+                {{ sub.name }}
+                <span v-if="sub.monthly_budget_cop" class="text-[10px] text-[#8A929E] tabular-nums">
+                  ({{ formatCop(sub.monthly_budget_cop) }})
+                </span>
+                <button
+                  type="button"
+                  @click="emit('update-subcategory', sub.id, { is_archived: 1 })"
+                  class="text-[#9AA2AE] hover:text-rose-600 font-bold"
+                  title="Archivar subcategoría"
+                >
+                  ×
+                </button>
+              </span>
+            </div>
+
+            <form @submit.prevent="submitSubcategory(cat.id)" class="flex gap-2">
+              <input
+                type="text"
+                v-model="subDraftName[cat.id]"
+                placeholder="Agregar subcategoría..."
+                class="flex-1 px-3 py-1.5 text-xs bg-[#F8F9FB] border border-[#E2E5EA] rounded-lg focus:outline-none focus:bg-white focus:border-[#FF692D]"
+              />
+              <input
+                type="text"
+                inputmode="numeric"
+                :value="subDraftBudget[cat.id] ?? ''"
+                @input="subDraftBudget[cat.id] = formatCopInput(($event.target as HTMLInputElement).value)"
+                placeholder="Tope (opc.)"
+                class="w-28 px-2.5 py-1.5 text-xs bg-[#F8F9FB] border border-[#E2E5EA] rounded-lg tabular-nums"
+              />
+              <button
+                type="submit"
+                :disabled="props.busy"
+                class="px-3 py-1.5 bg-[#191C1F] hover:bg-slate-800 text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1"
+              >
+                <Plus class="w-3.5 h-3.5" /> Añadir
+              </button>
+            </form>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Right 4 Cols: Fixed Monthly Recurring Templates -->
+    <aside class="xl:col-span-4 mf-card p-5 space-y-4">
       <div class="flex items-center gap-2">
-        <Repeat class="w-4 h-4 text-blue-600" />
+        <Repeat class="w-4 h-4 text-[#FF692D]" />
         <div>
-          <h3 class="text-base font-bold text-slate-900">Plantilla de Gastos Base Mensuales</h3>
-          <p class="text-xs text-slate-500">Se generan automáticamente cada mes como Pendientes para marcarlos al pagar.</p>
+          <h2 class="text-sm font-bold text-[#191C1F]">Plantilla de pagos fijos</h2>
+          <p class="text-[11px] text-[#7A828E]">Se crean solos cada mes en Gastos Base.</p>
         </div>
       </div>
 
-      <div class="divide-y divide-slate-100">
+      <div class="divide-y divide-[#EFEFF2]">
         <div
           v-for="tpl in activeTemplates"
           :key="tpl.id"
-          class="py-2 flex items-center justify-between gap-2 text-sm"
+          class="py-2.5 flex items-center justify-between gap-2 text-xs"
         >
-          <div>
-            <span class="font-semibold text-slate-900">{{ tpl.title }}</span>
-            <span class="text-xs text-slate-500 ml-2">Día {{ tpl.due_day }}</span>
+          <div class="min-w-0">
+            <div class="font-semibold text-[#191C1F] truncate">{{ tpl.title }}</div>
+            <div class="text-[11px] text-[#8A929E]">Día {{ tpl.due_day }} · {{ tpl.default_paid_by }}</div>
           </div>
-          <div class="flex items-center gap-2">
-            <span class="font-bold tabular-nums text-slate-800">{{ formatCop(tpl.default_amount_cop) }}</span>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="font-bold tabular-nums text-[#191C1F]">{{ formatCop(tpl.default_amount_cop) }}</span>
             <button
               type="button"
               @click="emit('delete-template', tpl.id)"
-              class="p-1 text-slate-400 hover:text-rose-600"
+              class="p-1 text-[#9AA2AE] hover:text-rose-600"
               title="Desactivar"
             >
-              <Trash2 class="w-4 h-4" />
+              <Trash2 class="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
       </div>
 
-      <form @submit.prevent="submitTemplate" class="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-2 border-t border-slate-100">
+      <form @submit.prevent="submitTemplate" class="space-y-2.5 pt-3 border-t border-[#EFEFF2]">
+        <div class="text-xs font-bold text-[#4F5662]">Agregar pago fijo mensual</div>
         <input
           type="text"
           v-model="tplTitle"
-          placeholder="Nuevo pago fijo (ej. Seguro salud)"
-          class="sm:col-span-4 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+          placeholder="Nombre (ej. Plan celular, Seguro)"
+          class="w-full px-3 py-2 text-xs bg-[#F8F9FB] border border-[#E2E5EA] rounded-xl"
         />
-        <select v-model="tplCategoryId" class="sm:col-span-3 px-2.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg">
+        <select v-model="tplCategoryId" class="w-full px-3 py-2 text-xs bg-[#F8F9FB] border border-[#E2E5EA] rounded-xl">
           <option v-for="c in baseCategories" :key="c.id" :value="c.id">{{ c.name }}</option>
         </select>
-        <select v-if="tplSubOptions.length > 0" v-model="tplSubcategoryId" class="sm:col-span-2 px-2 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg">
-          <option value="">(Sin sub)</option>
+        <select v-if="tplSubOptions.length > 0" v-model="tplSubcategoryId" class="w-full px-3 py-2 text-xs bg-[#F8F9FB] border border-[#E2E5EA] rounded-xl">
+          <option value="">(Sin subcategoría)</option>
           <option v-for="s in tplSubOptions" :key="s.id" :value="s.id">{{ s.name }}</option>
         </select>
-        <input
-          type="text"
-          inputmode="numeric"
-          :value="tplAmount"
-          @input="tplAmount = formatCopInput(($event.target as HTMLInputElement).value)"
-          placeholder="Valor COP"
-          class="sm:col-span-2 px-2.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg tabular-nums"
-        />
-        <button type="submit" :disabled="props.busy" class="sm:col-span-1 px-2 py-2 bg-blue-600 text-white rounded-lg text-xs font-bold">
-          +
+        <div class="grid grid-cols-2 gap-2">
+          <input
+            type="text"
+            inputmode="numeric"
+            :value="tplAmount"
+            @input="tplAmount = formatCopInput(($event.target as HTMLInputElement).value)"
+            placeholder="Valor COP"
+            class="px-3 py-2 text-xs bg-[#F8F9FB] border border-[#E2E5EA] rounded-xl tabular-nums"
+          />
+          <input
+            type="number"
+            min="1"
+            max="31"
+            v-model.number="tplDueDay"
+            placeholder="Día (1-31)"
+            class="px-3 py-2 text-xs bg-[#F8F9FB] border border-[#E2E5EA] rounded-xl tabular-nums"
+          />
+        </div>
+        <button
+          type="submit"
+          :disabled="props.busy"
+          class="w-full py-2.5 bg-[#191C1F] hover:bg-slate-800 text-white rounded-xl text-xs font-bold"
+        >
+          + Agregar a plantilla mensual
         </button>
       </form>
-    </section>
+    </aside>
   </div>
 </template>
