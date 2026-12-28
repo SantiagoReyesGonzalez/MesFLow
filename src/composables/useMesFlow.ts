@@ -16,7 +16,7 @@ import type {
 import { ApiError, apiRequest } from '../lib/api';
 import { useDialog } from './useDialog';
 
-export type ActiveTab = 'dashboard' | 'checklist' | 'transactions' | 'categories' | 'savings';
+export type ActiveTab = 'dashboard' | 'checklist' | 'transactions' | 'categories' | 'savings' | 'settings';
 
 export function useMesFlow() {
   const authChecked = ref(false);

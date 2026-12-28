@@ -10,6 +10,7 @@ import {
   LogOut,
   Plus,
   Receipt,
+  Settings,
   SlidersHorizontal,
   Target,
 } from 'lucide-vue-next';
@@ -21,6 +22,7 @@ import DashboardView from './components/DashboardView.vue';
 import LoginView from './components/LoginView.vue';
 import QuickEntryModal from './components/QuickEntryModal.vue';
 import SavingsAndBackupView from './components/SavingsAndBackupView.vue';
+import SettingsView from './components/SettingsView.vue';
 import TransactionsView from './components/TransactionsView.vue';
 import UiDialogHost from './components/UiDialogHost.vue';
 import { useMesFlow, type ActiveTab } from './composables/useMesFlow';
@@ -38,8 +40,11 @@ const navItems: Array<{ id: ActiveTab; label: string; shortLabel: string; subtit
   { id: 'checklist', label: 'Gastos Base', shortLabel: 'Base', subtitle: 'Pagos fijos mensuales y vencimientos', icon: CalendarClock },
   { id: 'transactions', label: 'Movimientos', shortLabel: 'Movim.', subtitle: 'Historial completo y búsqueda por persona', icon: Receipt },
   { id: 'categories', label: 'Presupuesto', shortLabel: 'Categorías', subtitle: 'Categorías, subcategorías, topes y plantilla fija', icon: SlidersHorizontal },
-  { id: 'savings', label: 'Metas y Drive', shortLabel: 'Metas', subtitle: 'Bolsillos Casa Chía, hogar y respaldos eternos', icon: Target },
+  { id: 'savings', label: 'Metas', shortLabel: 'Metas', subtitle: 'Bolsillos de ahorro, patrimonio y meta Casa Chía 2031', icon: Target },
+  { id: 'settings', label: 'Configuración', shortLabel: 'Ajustes', subtitle: 'Respaldos en Google Drive, Excel y miembros del hogar', icon: Settings },
 ];
+
+const mobileNavItems = computed(() => navItems.filter((n) => n.id !== 'settings'));
 
 const currentNav = computed(() => navItems.find((n) => n.id === app.activeTab.value) ?? navItems[0]);
 const pendingCount = computed(() => app.checklist.value.filter((i) => i.status === 'pending').length);
@@ -263,7 +268,7 @@ onMounted(() => {
       <div class="p-4 border-t border-[#EFEFF2] space-y-3">
         <button
           type="button"
-          @click="app.activeTab.value = 'savings'"
+          @click="app.activeTab.value = 'settings'"
           class="group w-full text-left p-3 rounded-xl border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm flex items-center gap-2.5"
           :class="
             app.driveStatus.value.connected
@@ -355,6 +360,20 @@ onMounted(() => {
 
             <button
               type="button"
+              @click="app.activeTab.value = 'settings'"
+              title="Configuración y respaldos"
+              class="lg:hidden p-2 border rounded-xl transition"
+              :class="
+                app.activeTab.value === 'settings'
+                  ? 'bg-[#FFF2EC] border-[#FF692D] text-[#D94E18]'
+                  : 'bg-white border-[#E2E5EA] text-[#606770]'
+              "
+            >
+              <Settings class="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
               @click="app.logout()"
               title="Cerrar sesión"
               class="lg:hidden p-2 bg-white border border-[#E2E5EA] text-[#606770] rounded-xl"
@@ -422,17 +441,22 @@ onMounted(() => {
           />
 
           <SavingsAndBackupView
-            v-else-if="app.activeTab.value === 'savings' && app.user.value"
+            v-else-if="app.activeTab.value === 'savings'"
             :goals="app.dashboard.value.goals"
             :goals-setting="app.goalsSetting.value"
+            :busy="app.busy.value"
+            @deposit-pocket="(pid) => openNewEntry('savings', pid)"
+            @update-pocket-initial="handleUpdatePocketInitial"
+            @update-goals="handleUpdateGoals"
+          />
+
+          <SettingsView
+            v-else-if="app.activeTab.value === 'settings' && app.user.value"
             :household-users="app.householdUsers.value"
             :current-user="app.user.value"
             :drive-status="app.driveStatus.value"
             :oauth-configured="app.oauthConfigured.value"
             :busy="app.busy.value"
-            @deposit-pocket="(pid) => openNewEntry('savings', pid)"
-            @update-pocket-initial="handleUpdatePocketInitial"
-            @update-goals="handleUpdateGoals"
             @add-user="handleAddUser"
             @toggle-user="handleToggleUser"
             @drive-sync="handleDriveSync"
@@ -456,7 +480,7 @@ onMounted(() => {
     <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E6E8EC] pb-safe">
       <div class="grid grid-cols-5">
         <button
-          v-for="item in navItems"
+          v-for="item in mobileNavItems"
           :key="item.id"
           type="button"
           @click="app.activeTab.value = item.id"
