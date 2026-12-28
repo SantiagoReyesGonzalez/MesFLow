@@ -14,6 +14,7 @@ import type {
   TransactionRecord,
 } from '@shared/types';
 import { ApiError, apiRequest } from '../lib/api';
+import { useDialog } from './useDialog';
 
 export type ActiveTab = 'dashboard' | 'checklist' | 'transactions' | 'categories' | 'savings';
 
@@ -24,7 +25,7 @@ export function useMesFlow() {
   const devModeAvailable = ref(false);
   const loading = ref(false);
   const busy = ref(false);
-  const toast = ref<{ type: 'ok' | 'error'; text: string } | null>(null);
+  const dialog = useDialog();
 
   const activeTab = ref<ActiveTab>('dashboard');
   const periodYm = ref<string>(currentBogotaPeriod());
@@ -55,13 +56,8 @@ export function useMesFlow() {
   const transactions = ref<TransactionRecord[]>([]);
   const dashboard = ref<DashboardData | null>(null);
 
-  let toastTimer: ReturnType<typeof setTimeout> | null = null;
-  function showToast(text: string, type: 'ok' | 'error' = 'ok') {
-    toast.value = { type, text };
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      toast.value = null;
-    }, 3800);
+  function showToast(text: string, type: 'ok' | 'error' | 'info' = 'ok', detail?: string) {
+    dialog.pushToast(text, type, detail);
   }
 
   function applyBootstrap(data: BootstrapPayload) {
@@ -182,7 +178,6 @@ export function useMesFlow() {
     devModeAvailable,
     loading,
     busy,
-    toast,
     activeTab,
     periodYm,
     user,

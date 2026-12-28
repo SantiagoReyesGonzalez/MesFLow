@@ -22,6 +22,7 @@ import LoginView from './components/LoginView.vue';
 import QuickEntryModal from './components/QuickEntryModal.vue';
 import SavingsAndBackupView from './components/SavingsAndBackupView.vue';
 import TransactionsView from './components/TransactionsView.vue';
+import UiDialogHost from './components/UiDialogHost.vue';
 import { useMesFlow, type ActiveTab } from './composables/useMesFlow';
 import { apiRequest } from './lib/api';
 
@@ -359,19 +360,6 @@ onMounted(() => {
         </div>
       </header>
 
-      <!-- Toast Notification -->
-      <div
-        v-if="app.toast.value"
-        class="fixed top-20 right-5 z-50 px-4 py-2.5 rounded-xl text-xs font-bold shadow-lg border"
-        :class="
-          app.toast.value.type === 'ok'
-            ? 'bg-[#191C1F] text-white border-[#2E343B]'
-            : 'bg-rose-600 text-white border-rose-500'
-        "
-      >
-        {{ app.toast.value.text }}
-      </div>
-
       <!-- Main Page Content -->
       <main class="max-w-[1360px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 flex-1">
         <div v-if="app.loading.value && !app.dashboard.value" class="py-16 text-center text-sm text-[#6B7280]">
@@ -491,4 +479,7 @@ onMounted(() => {
       @save="handleSaveEntry"
     />
   </div>
+
+  <!-- Global Monarch-style Modals & Toast Stack -->
+  <UiDialogHost />
 </template>

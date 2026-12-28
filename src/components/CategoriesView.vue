@@ -3,7 +3,10 @@ import { computed, ref } from 'vue';
 import { Archive, FolderPlus, Plus, Repeat, Trash2 } from 'lucide-vue-next';
 import { formatCop } from '@shared/finance';
 import type { Category, EntryKind, RecurringTemplate, Subcategory } from '@shared/types';
+import { useDialog } from '../composables/useDialog';
 import { formatCopInput, parseCopInput } from '../lib/api';
+
+const dialog = useDialog();
 
 const props = defineProps<{
   categories: Category[];
@@ -82,14 +85,45 @@ function submitSubcategory(catId: string) {
   subDraftBudget.value[catId] = '';
 }
 
-function editCatBudget(cat: Category) {
-  const input = window.prompt(
-    `Nuevo tope mensual en COP para "${cat.name}" (deja vacío para sin tope):`,
-    cat.monthly_budget_cop ? String(cat.monthly_budget_cop) : ''
-  );
-  if (input === null) return;
-  const val = parseCopInput(input);
-  emit('update-category', cat.id, { monthly_budget_cop: val > 0 ? val : null });
+async function editCatBudget(cat: Category) {
+  const result = await dialog.promptAmount({
+    title: `Tope mensual · ${cat.name}`,
+    subtitle: 'Define cuánto quieres gastar como máximo al mes en esta categoría para activar alertas en tu tablero.',
+    label: 'Nuevo tope mensual (COP)',
+    initialAmount: cat.monthly_budget_cop,
+    placeholder: 'Ej. 1.200.000',
+    helperText: 'Cuando te acerques al 80% o superes este valor, MesFlow lo resaltará en el Detector de fugas.',
+    confirmText: 'Guardar tope',
+    allowEmpty: true,
+    emptyActionLabel: 'Quitar tope',
+    accentColor: cat.color,
+    presets: cat.kind === 'base_expense' ? [300_000, 600_000, 1_000_000, 1_500_000] : [150_000, 300_000, 500_000, 800_000],
+  });
+  if (result === undefined) return;
+  emit('update-category', cat.id, { monthly_budget_cop: result && result > 0 ? result : null });
+}
+
+async function confirmArchiveCategory(cat: Category) {
+  const ok = await dialog.confirm({
+    title: `¿Archivar "${cat.name}"?`,
+    description: 'La categoría dejará de aparecer al registrar nuevos gastos, pero todo tu historial pasado seguirá intacto.',
+    highlight: cat.name,
+    confirmText: 'Sí, archivar',
+    tone: 'warning',
+  });
+  if (ok) emit('update-category', cat.id, { is_archived: 1 });
+}
+
+async function confirmDeleteTemplate(tpl: RecurringTemplate) {
+  const ok = await dialog.confirm({
+    title: 'Desactivar pago fijo mensual',
+    description: 'Dejará de generarse automáticamente en los próximos meses. Los pagos ya registrados no se borran.',
+    highlight: `${tpl.title} · ${formatCop(tpl.default_amount_cop)}`,
+    highlightSub: `Día sugerido ${tpl.due_day} · ${tpl.default_paid_by}`,
+    confirmText: 'Desactivar pago fijo',
+    tone: 'danger',
+  });
+  if (ok) emit('delete-template', tpl.id);
 }
 
 function submitTemplate() {
@@ -174,7 +208,7 @@ function submitTemplate() {
                 </button>
                 <button
                   type="button"
-                  @click="emit('update-category', cat.id, { is_archived: 1 })"
+                  @click="confirmArchiveCategory(cat)"
                   title="Archivar (conserva historial)"
                   class="p-1.5 text-[#9AA2AE] hover:text-rose-600 rounded-lg"
                 >
@@ -256,7 +290,7 @@ function submitTemplate() {
             <span class="font-bold tabular-nums text-[#191C1F]">{{ formatCop(tpl.default_amount_cop) }}</span>
             <button
               type="button"
-              @click="emit('delete-template', tpl.id)"
+              @click="confirmDeleteTemplate(tpl)"
               class="p-1 text-[#9AA2AE] hover:text-rose-600"
               title="Desactivar"
             >

@@ -3,6 +3,9 @@ import { computed, ref } from 'vue';
 import { Pencil, Plus, Search, Trash2 } from 'lucide-vue-next';
 import { formatCop } from '@shared/finance';
 import type { Category, EntryKind, SavingsPocket, Subcategory, TransactionRecord } from '@shared/types';
+import { useDialog } from '../composables/useDialog';
+
+const dialog = useDialog();
 
 const props = defineProps<{
   transactions: TransactionRecord[];
@@ -71,8 +74,18 @@ function kindBadge(kind: EntryKind) {
   return { label: 'Ahorro', cls: 'bg-teal-50 text-teal-700', sign: '' };
 }
 
-function confirmDelete(tx: TransactionRecord) {
-  if (window.confirm(`¿Eliminar "${tx.description || catMap.value.get(tx.category_id)?.name || 'este movimiento'}" por ${formatCop(tx.amount_cop)}?`)) {
+async function confirmDelete(tx: TransactionRecord) {
+  const catName = catMap.value.get(tx.category_id)?.name ?? 'Movimiento';
+  const label = tx.description || catName;
+  const ok = await dialog.confirm({
+    title: '¿Eliminar este movimiento?',
+    description: 'Se eliminará del historial y se recalcularán automáticamente los totales y presupuestos del mes.',
+    highlight: `${label} · ${formatCop(tx.amount_cop)}`,
+    highlightSub: `${tx.tx_date} · ${catName} · Registró ${tx.registered_by_name}`,
+    confirmText: 'Sí, eliminar',
+    tone: 'danger',
+  });
+  if (ok) {
     emit('delete', tx.id);
   }
 }

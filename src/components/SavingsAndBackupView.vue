@@ -13,7 +13,10 @@ import {
 } from 'lucide-vue-next';
 import { formatCop } from '@shared/finance';
 import type { DriveStatus, GoalsProgress, GoalsSetting, HouseholdUser } from '@shared/types';
+import { useDialog } from '../composables/useDialog';
 import { formatCopInput, parseCopInput } from '../lib/api';
+
+const dialog = useDialog();
 
 const props = defineProps<{
   goals: GoalsProgress;
@@ -46,13 +49,19 @@ const monthlyTargetInput = ref(formatCopInput(String(props.goalsSetting.monthly_
 
 const callbackUrl = computed(() => `${window.location.origin}/api/auth/google/callback`);
 
-function editPocketInitial(id: string, name: string, currentInitial: number) {
-  const input = window.prompt(
-    `Valor base inicial en COP para "${name}":`,
-    String(currentInitial)
-  );
-  if (input === null) return;
-  emit('update-pocket-initial', id, parseCopInput(input));
+async function editPocketInitial(id: string, name: string, currentInitial: number) {
+  const result = await dialog.promptAmount({
+    title: `Valor base · ${name}`,
+    subtitle: 'Ajusta el saldo inicial de arranque para este bolsillo o patrimonio.',
+    label: 'Valor base inicial (COP)',
+    initialAmount: currentInitial,
+    placeholder: 'Ej. 93.730.000',
+    helperText: 'Este monto se suma automáticamente a todos los abonos y retiros que registres en el bolsillo.',
+    confirmText: 'Guardar valor base',
+    allowEmpty: false,
+  });
+  if (result === undefined) return;
+  emit('update-pocket-initial', id, result ?? 0);
 }
 
 function saveGoals() {
@@ -79,7 +88,15 @@ async function onRestoreFile(ev: Event) {
   const target = ev.target as HTMLInputElement;
   const file = target.files?.[0];
   if (!file) return;
-  if (!window.confirm('Restaurar reemplazará los datos actuales por los del archivo. ¿Deseas continuar?')) {
+  const confirmed = await dialog.confirm({
+    title: '¿Restaurar copia de seguridad?',
+    description: 'Esta acción reemplazará todos los datos actuales de MesFlow por los registros guardados en este archivo.',
+    highlight: file.name,
+    highlightSub: `${Math.max(1, Math.round(file.size / 1024))} KB · Respaldo JSON`,
+    confirmText: 'Sí, restaurar respaldo',
+    tone: 'danger',
+  });
+  if (!confirmed) {
     target.value = '';
     return;
   }
@@ -88,7 +105,13 @@ async function onRestoreFile(ev: Event) {
     const parsed = JSON.parse(text);
     emit('restore-json', parsed);
   } catch {
-    window.alert('El archivo seleccionado no es un respaldo JSON válido de MesFlow.');
+    await dialog.alert({
+      title: 'Archivo no válido',
+      description: 'El archivo seleccionado no es un respaldo JSON válido de MesFlow. Verifica que sea un archivo exportado desde aquí o desde tu Google Drive.',
+      highlight: file.name,
+      confirmText: 'Entendido',
+      tone: 'danger',
+    });
   } finally {
     target.value = '';
   }

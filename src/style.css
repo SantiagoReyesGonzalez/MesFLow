@@ -31,3 +31,50 @@
 .pb-safe {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
+
+/* Modal & Toast Transitions */
+.mf-modal-enter-active,
+.mf-modal-leave-active {
+  transition: opacity 0.18s ease;
+}
+.mf-modal-enter-active .mf-modal-panel,
+.mf-modal-leave-active .mf-modal-panel {
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease;
+}
+.mf-modal-enter-from,
+.mf-modal-leave-to {
+  opacity: 0;
+}
+.mf-modal-enter-from .mf-modal-panel,
+.mf-modal-leave-to .mf-modal-panel {
+  opacity: 0;
+  transform: translateY(10px) scale(0.97);
+}
+
+.mf-toast-enter-active,
+.mf-toast-leave-active {
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.mf-toast-enter-from {
+  opacity: 0;
+  transform: translateY(8px) scale(0.96);
+}
+.mf-toast-leave-to {
+  opacity: 0;
+  transform: translateX(20px) scale(0.96);
+}
+
+@keyframes mfToastShrink {
+  from {
+    width: 100%;
+  }
+  to {
+    width: 0%;
+  }
+}
+
+.mf-toast-bar {
+  animation-name: mfToastShrink;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
