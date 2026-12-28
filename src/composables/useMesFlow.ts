@@ -167,6 +167,59 @@ export function useMesFlow() {
     }
   }
 
+  async function quickCreateCategory(payload: {
+    name: string;
+    kind: Category['kind'];
+    color: string;
+    monthly_budget_cop: number | null;
+  }): Promise<Category | null> {
+    busy.value = true;
+    try {
+      const res = await apiRequest<{ category: Category }>('/api/categories', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (res.category) {
+        categories.value = [...categories.value, res.category];
+        showToast(`Categoría "${res.category.name}" creada`, 'ok');
+        void reload(periodYm.value);
+        return res.category;
+      }
+      return null;
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'No se pudo crear la categoría', 'error');
+      return null;
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  async function quickCreateSubcategory(payload: {
+    category_id: string;
+    name: string;
+    monthly_budget_cop: number | null;
+  }): Promise<Subcategory | null> {
+    busy.value = true;
+    try {
+      const res = await apiRequest<{ subcategory: Subcategory }>('/api/subcategories', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (res.subcategory) {
+        subcategories.value = [...subcategories.value, res.subcategory];
+        showToast(`Subcategoría "${res.subcategory.name}" creada`, 'ok');
+        void reload(periodYm.value);
+        return res.subcategory;
+      }
+      return null;
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'No se pudo crear la subcategoría', 'error');
+      return null;
+    } finally {
+      busy.value = false;
+    }
+  }
+
   const categoryMap = computed(() => new Map(categories.value.map((c) => [c.id, c])));
   const subcategoryMap = computed(() => new Map(subcategories.value.map((s) => [s.id, s])));
   const pocketMap = computed(() => new Map(pockets.value.map((p) => [p.id, p])));
@@ -202,5 +255,7 @@ export function useMesFlow() {
     devLogin,
     logout,
     runAction,
+    quickCreateCategory,
+    quickCreateSubcategory,
   };
 }

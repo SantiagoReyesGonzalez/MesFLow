@@ -46,3 +46,23 @@ export function parseCopInput(raw: string): number {
   if (!digits) return 0;
   return parseInt(digits, 10);
 }
+
+/** Accent-insensitive, lowercase search normalization (e.g. "educacion" matches "Educación") */
+export function normalizeSearchText(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+export const CATEGORY_COLOR_SWATCHES = [
+  '#FF692D', // Monarch coral
+  '#10B981', // Emerald
+  '#3B82F6', // Royal blue
+  '#8B5CF6', // Violet
+  '#F59E0B', // Amber
+  '#EC4899', // Pink
+  '#14B8A6', // Teal
+  '#EF4444', // Rose
+];

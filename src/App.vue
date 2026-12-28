@@ -480,6 +480,8 @@ onMounted(() => {
       :initial-kind="entryInitialKind"
       :initial-pocket-id="entryInitialPocketId"
       :busy="app.busy.value"
+      :on-quick-create-category="app.quickCreateCategory"
+      :on-quick-create-subcategory="app.quickCreateSubcategory"
       @close="entryOpen = false"
       @save="handleSaveEntry"
     />
