@@ -50,12 +50,26 @@ export async function handleCreateCategory(
 
   const id = generateId('cat');
 
-  await env.DB.prepare(
-    `INSERT INTO categories (id, name, kind, icon, color, monthly_budget_cop, sort_order, is_archived)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 0)`
-  )
-    .bind(id, d.name, d.kind, d.icon, d.color, d.monthly_budget_cop ?? null, d.sort_order)
-    .run();
+  const stmts: D1PreparedStatement[] = [
+    env.DB.prepare(
+      `INSERT INTO categories (id, name, kind, icon, color, monthly_budget_cop, sort_order, is_archived)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0)`
+    ).bind(id, d.name, d.kind, d.icon, d.color, d.monthly_budget_cop ?? null, d.sort_order),
+  ];
+
+  // If this is a base_expense and the user opted in (default in UI), also add it to recurring_templates
+  // so it appears immediately in "Gastos Base" every month
+  if (d.kind === 'base_expense' && d.add_to_checklist) {
+    const tplId = generateId('tpl');
+    stmts.push(
+      env.DB.prepare(
+        `INSERT INTO recurring_templates (id, category_id, subcategory_id, title, default_amount_cop, due_day, default_paid_by, is_active, sort_order)
+         VALUES (?, ?, NULL, ?, ?, ?, 'Hogar', 1, 200)`
+      ).bind(tplId, id, d.name, d.monthly_budget_cop ?? 0, d.due_day ?? 10)
+    );
+  }
+
+  await env.DB.batch(stmts);
 
   const cat = await env.DB.prepare(`SELECT * FROM categories WHERE id = ?`).bind(id).first<Category>();
   scheduleAutoBackup(env, ctx);

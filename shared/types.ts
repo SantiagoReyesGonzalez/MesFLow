@@ -256,6 +256,8 @@ export const CreateCategorySchema = z.object({
   monthly_budget_cop: CopAmountSchema.nullable().optional(),
   sort_order: z.number().int().optional().default(500),
   force: z.boolean().optional().default(false),
+  add_to_checklist: z.boolean().optional().default(false),
+  due_day: z.number().int().min(1).max(31).optional().default(10),
 });
 
 export const UpdateCategorySchema = z.object({

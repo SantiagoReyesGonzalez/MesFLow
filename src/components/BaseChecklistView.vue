@@ -1,13 +1,35 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { CalendarDays, CheckCircle2, Clock, RotateCcw, SkipForward, X } from 'lucide-vue-next';
+import {
+  CalendarDays,
+  CheckCircle2,
+  Clock,
+  Pencil,
+  Plus,
+  RotateCcw,
+  SkipForward,
+  Trash2,
+  X,
+} from 'lucide-vue-next';
 import { currentBogotaDate, formatCop, formatPeriodLabel } from '@shared/finance';
-import { PAYMENT_METHODS, type ChecklistItem } from '@shared/types';
+import {
+  PAYMENT_METHODS,
+  type Category,
+  type ChecklistItem,
+  type RecurringTemplate,
+  type Subcategory,
+} from '@shared/types';
+import { useDialog } from '../composables/useDialog';
 import { formatCopInput, parseCopInput } from '../lib/api';
+
+const dialog = useDialog();
 
 const props = defineProps<{
   periodYm: string;
   checklist: ChecklistItem[];
+  categories: Category[];
+  subcategories: Subcategory[];
+  templates: RecurringTemplate[];
   busy: boolean;
 }>();
 
@@ -15,6 +37,23 @@ const emit = defineEmits<{
   (e: 'pay', id: string, payload: { amount_cop: number; tx_date: string; payment_method: string; description: string }): void;
   (e: 'reopen', id: string): void;
   (e: 'skip', id: string): void;
+  (e: 'create-template', payload: {
+    category_id: string;
+    subcategory_id: string | null;
+    title: string;
+    default_amount_cop: number;
+    due_day: number;
+    default_paid_by: string;
+  }): void;
+  (e: 'update-template', id: string, payload: {
+    category_id: string;
+    subcategory_id: string | null;
+    title: string;
+    default_amount_cop: number;
+    due_day: number;
+    default_paid_by: string;
+  }): void;
+  (e: 'delete-template', id: string): void;
 }>();
 
 const pendingItems = computed(() => props.checklist.filter((i) => i.status === 'pending'));
@@ -25,11 +64,32 @@ const pendingTotal = computed(() => pendingItems.value.reduce((acc, i) => acc + 
 const paidTotal = computed(() => paidItems.value.reduce((acc, i) => acc + (i.paid_amount_cop ?? i.expected_amount_cop), 0));
 const totalFixed = computed(() => pendingTotal.value + paidTotal.value);
 
+const baseCategories = computed(() =>
+  props.categories.filter((c) => c.kind === 'base_expense' && c.is_archived === 0)
+);
+const templateMap = computed(() => new Map(props.templates.map((t) => [t.id, t])));
+
+// Pay modal state
 const payingItem = ref<ChecklistItem | null>(null);
 const amountText = ref('');
 const payDate = ref(currentBogotaDate());
 const payMethod = ref('Banco');
 const payNote = ref('');
+
+// Create / Edit recurring base bill modal state
+const tplModalOpen = ref(false);
+const editingTemplateId = ref<string | null>(null);
+const tplTitle = ref('');
+const tplAmountText = ref('');
+const tplDueDay = ref(10);
+const tplCategoryId = ref('');
+const tplSubcategoryId = ref('');
+const tplPaidBy = ref('Hogar');
+const tplError = ref('');
+
+const tplSubOptions = computed(() =>
+  props.subcategories.filter((s) => s.category_id === tplCategoryId.value && s.is_archived === 0)
+);
 
 function openPayModal(item: ChecklistItem) {
   payingItem.value = item;
@@ -51,6 +111,73 @@ function confirmPay() {
     description: payNote.value.trim(),
   });
   payingItem.value = null;
+}
+
+function openCreateBaseModal() {
+  editingTemplateId.value = null;
+  tplTitle.value = '';
+  tplAmountText.value = '';
+  tplDueDay.value = 10;
+  tplCategoryId.value = baseCategories.value[0]?.id ?? '';
+  tplSubcategoryId.value = '';
+  tplPaidBy.value = 'Hogar';
+  tplError.value = '';
+  tplModalOpen.value = true;
+}
+
+function openEditBaseModal(item: ChecklistItem) {
+  const tpl = templateMap.value.get(item.template_id);
+  editingTemplateId.value = item.template_id;
+  tplTitle.value = tpl?.title ?? item.title ?? '';
+  tplAmountText.value = formatCopInput(String(tpl?.default_amount_cop ?? item.expected_amount_cop));
+  tplDueDay.value = tpl?.due_day ?? item.due_day ?? 10;
+  tplCategoryId.value = tpl?.category_id ?? item.category_id ?? baseCategories.value[0]?.id ?? '';
+  tplSubcategoryId.value = tpl?.subcategory_id ?? item.subcategory_id ?? '';
+  tplPaidBy.value = tpl?.default_paid_by ?? item.default_paid_by ?? 'Hogar';
+  tplError.value = '';
+  tplModalOpen.value = true;
+}
+
+function saveBaseTemplate() {
+  const title = tplTitle.value.trim();
+  const amount = parseCopInput(tplAmountText.value);
+  if (title.length < 2) {
+    tplError.value = 'Escribe un nombre para este gasto base.';
+    return;
+  }
+  if (!tplCategoryId.value) {
+    tplError.value = 'Selecciona una categoría.';
+    return;
+  }
+  const payload = {
+    category_id: tplCategoryId.value,
+    subcategory_id: tplSubcategoryId.value || null,
+    title,
+    default_amount_cop: amount,
+    due_day: Math.min(31, Math.max(1, Number(tplDueDay.value) || 1)),
+    default_paid_by: tplPaidBy.value || 'Hogar',
+  };
+  if (editingTemplateId.value) {
+    emit('update-template', editingTemplateId.value, payload);
+  } else {
+    emit('create-template', payload);
+  }
+  tplModalOpen.value = false;
+}
+
+async function confirmDeleteTemplate() {
+  if (!editingTemplateId.value) return;
+  const ok = await dialog.confirm({
+    title: 'Eliminar gasto base recurrente',
+    description: 'Se quitará de los recibos pendientes de este mes y no volverá a generarse. Los pagos ya realizados no se borran.',
+    highlight: `${tplTitle.value} · ${formatCop(parseCopInput(tplAmountText.value))}`,
+    confirmText: 'Sí, eliminar gasto base',
+    tone: 'danger',
+  });
+  if (ok) {
+    emit('delete-template', editingTemplateId.value);
+    tplModalOpen.value = false;
+  }
 }
 </script>
 
@@ -80,13 +207,21 @@ function confirmPay() {
 
     <!-- Pending Recurring List -->
     <section class="mf-card overflow-hidden">
-      <div class="px-5 py-4 border-b border-[#EFEFF2] flex items-center justify-between">
+      <div class="px-5 py-4 border-b border-[#EFEFF2] flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-base font-bold text-[#191C1F]">
             Recibos y pagos base pendientes · {{ formatPeriodLabel(props.periodYm) }}
           </h2>
           <p class="text-xs text-[#7A828E] mt-0.5">Al marcar pagado puedes ajustar el valor exacto que llegó en el recibo.</p>
         </div>
+        <button
+          type="button"
+          @click="openCreateBaseModal()"
+          class="group mf-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold"
+        >
+          <Plus class="w-4 h-4 transition-transform duration-200 group-hover:rotate-90" />
+          <span>Nuevo gasto base</span>
+        </button>
       </div>
 
       <div v-if="pendingItems.length === 0" class="p-8 text-center text-sm font-semibold text-emerald-700 bg-emerald-50/40">
@@ -112,11 +247,20 @@ function confirmPay() {
             </div>
           </div>
 
-          <div class="flex items-center gap-3">
-            <div class="text-right">
+          <div class="flex items-center gap-2 sm:gap-2.5">
+            <div class="text-right mr-1">
               <div class="text-sm font-extrabold tabular-nums text-[#191C1F]">{{ formatCop(item.expected_amount_cop) }}</div>
               <div class="text-[10px] font-semibold text-amber-700">Pendiente</div>
             </div>
+            <button
+              type="button"
+              :disabled="props.busy"
+              @click="openEditBaseModal(item)"
+              title="Editar valor o día de pago"
+              class="mf-btn-secondary p-2 rounded-xl"
+            >
+              <Pencil class="w-4 h-4" />
+            </button>
             <button
               type="button"
               :disabled="props.busy"
@@ -236,6 +380,127 @@ function confirmPay() {
         >
           Confirmar pago y registrar
         </button>
+      </div>
+    </div>
+
+    <!-- Create / Edit Recurring Base Bill Modal -->
+    <div v-if="tplModalOpen" @click.self="tplModalOpen = false" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#191C1F]/45 backdrop-blur-xs p-0 sm:p-4">
+      <div class="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl border border-[#E6E8EC] p-6 space-y-4 shadow-2xl">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-base font-bold text-[#191C1F]">
+              {{ editingTemplateId ? 'Editar gasto base mensual' : 'Nuevo gasto base mensual' }}
+            </h3>
+            <p class="text-xs text-[#7A828E]">Se incluirá automáticamente todos los meses desde Enero 2027.</p>
+          </div>
+          <button type="button" @click="tplModalOpen = false" class="p-1.5 text-[#7A828E] hover:text-[#191C1F] rounded-lg">
+            <X class="w-5 h-5" />
+          </button>
+        </div>
+
+        <form @submit.prevent="saveBaseTemplate" class="space-y-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-[#606770] mb-1">Nombre del pago fijo</label>
+            <input
+              type="text"
+              v-model="tplTitle"
+              placeholder="Ej. GPS carro, Seguro, Plan celular..."
+              class="w-full px-3.5 py-2.5 text-sm font-semibold bg-[#F8F9FB] border border-[#E2E5EA] rounded-xl focus:outline-none focus:bg-white focus:border-[#FF692D]"
+            />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-[#606770] mb-1">Valor mensual (COP)</label>
+              <input
+                type="text"
+                inputmode="numeric"
+                :value="tplAmountText"
+                @input="tplAmountText = formatCopInput(($event.target as HTMLInputElement).value)"
+                placeholder="45.000"
+                class="w-full px-3.5 py-2.5 text-base font-extrabold tabular-nums bg-[#F8F9FB] border border-[#E2E5EA] rounded-xl focus:outline-none focus:bg-white focus:border-[#FF692D]"
+              />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-[#606770] mb-1">Día del mes (1–31)</label>
+              <input
+                type="number"
+                min="1"
+                max="31"
+                v-model.number="tplDueDay"
+                class="w-full px-3.5 py-2.5 text-base font-extrabold tabular-nums bg-[#F8F9FB] border border-[#E2E5EA] rounded-xl focus:outline-none focus:bg-white focus:border-[#FF692D]"
+              />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-[#606770] mb-1">Categoría</label>
+              <select
+                v-model="tplCategoryId"
+                class="w-full px-3 py-2 text-xs font-semibold bg-[#F8F9FB] border border-[#E2E5EA] rounded-xl"
+              >
+                <option v-for="c in baseCategories" :key="c.id" :value="c.id">{{ c.name }}</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-[#606770] mb-1">Responsable</label>
+              <select
+                v-model="tplPaidBy"
+                class="w-full px-3 py-2 text-xs font-semibold bg-[#F8F9FB] border border-[#E2E5EA] rounded-xl"
+              >
+                <option value="Hogar">Hogar</option>
+                <option value="Santiago">Santiago</option>
+                <option value="Laura">Laura</option>
+              </select>
+            </div>
+          </div>
+
+          <div v-if="tplSubOptions.length > 0">
+            <label class="block text-xs font-semibold text-[#606770] mb-1">Subcategoría (opcional)</label>
+            <select
+              v-model="tplSubcategoryId"
+              class="w-full px-3 py-2 text-xs font-semibold bg-[#F8F9FB] border border-[#E2E5EA] rounded-xl"
+            >
+              <option value="">(Sin subcategoría)</option>
+              <option v-for="s in tplSubOptions" :key="s.id" :value="s.id">{{ s.name }}</option>
+            </select>
+          </div>
+
+          <p v-if="tplError" class="text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+            {{ tplError }}
+          </p>
+
+          <div class="flex items-center justify-between gap-2 pt-2 border-t border-[#EFEFF2]">
+            <button
+              v-if="editingTemplateId"
+              type="button"
+              :disabled="props.busy"
+              @click="confirmDeleteTemplate"
+              class="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 transition"
+            >
+              <Trash2 class="w-3.5 h-3.5" /> Eliminar
+            </button>
+            <div v-else />
+
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                @click="tplModalOpen = false"
+                class="mf-btn-secondary px-4 py-2.5 rounded-xl text-xs font-bold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                :disabled="props.busy"
+                class="mf-btn-primary px-5 py-2.5 rounded-xl text-xs font-bold"
+              >
+                {{ editingTemplateId ? 'Guardar cambios' : 'Agregar gasto base' }}
+              </button>
+            </div>
+          </div>
+        </form>
       </div>
     </div>
   </div>

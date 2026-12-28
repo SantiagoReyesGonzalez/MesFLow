@@ -120,8 +120,19 @@ async function handleSkipChecklist(id: string) {
   );
 }
 
-async function handleCreateCategory(payload: { name: string; kind: EntryKind; color: string; monthly_budget_cop: number | null; force?: boolean }) {
-  await app.runAction(() => apiRequest('/api/categories', { method: 'POST', body: JSON.stringify(payload) }), 'Categoría creada');
+async function handleCreateCategory(payload: {
+  name: string;
+  kind: EntryKind;
+  color: string;
+  monthly_budget_cop: number | null;
+  force?: boolean;
+  add_to_checklist?: boolean;
+  due_day?: number;
+}) {
+  await app.runAction(
+    () => apiRequest('/api/categories', { method: 'POST', body: JSON.stringify(payload) }),
+    payload.add_to_checklist ? 'Categoría creada y agregada a Gastos Base' : 'Categoría creada'
+  );
 }
 
 async function handleUpdateCategory(id: string, payload: Partial<Category>) {
@@ -148,8 +159,26 @@ async function handleCreateTemplate(payload: {
   title: string;
   default_amount_cop: number;
   due_day: number;
+  default_paid_by?: string;
 }) {
   await app.runAction(() => apiRequest('/api/templates', { method: 'POST', body: JSON.stringify(payload) }), 'Pago fijo agregado');
+}
+
+async function handleUpdateTemplate(
+  id: string,
+  payload: {
+    category_id: string;
+    subcategory_id: string | null;
+    title: string;
+    default_amount_cop: number;
+    due_day: number;
+    default_paid_by?: string;
+  }
+) {
+  await app.runAction(
+    () => apiRequest(`/api/templates/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) }),
+    'Gasto base actualizado'
+  );
 }
 
 async function handleDeleteTemplate(id: string) {
@@ -408,10 +437,16 @@ onMounted(() => {
             v-else-if="app.activeTab.value === 'checklist'"
             :period-ym="app.periodYm.value"
             :checklist="app.checklist.value"
+            :categories="app.categories.value"
+            :subcategories="app.subcategories.value"
+            :templates="app.templates.value"
             :busy="app.busy.value"
             @pay="handlePayChecklist"
             @reopen="handleReopenChecklist"
             @skip="handleSkipChecklist"
+            @create-template="handleCreateTemplate"
+            @update-template="handleUpdateTemplate"
+            @delete-template="handleDeleteTemplate"
           />
 
           <TransactionsView

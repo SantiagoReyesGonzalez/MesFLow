@@ -30,11 +30,19 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  (e: 'create-category', payload: { name: string; kind: EntryKind; color: string; monthly_budget_cop: number | null; force?: boolean }): void;
+  (e: 'create-category', payload: {
+    name: string;
+    kind: EntryKind;
+    color: string;
+    monthly_budget_cop: number | null;
+    force?: boolean;
+    add_to_checklist?: boolean;
+    due_day?: number;
+  }): void;
   (e: 'update-category', id: string, payload: Partial<Category>): void;
   (e: 'create-subcategory', payload: { category_id: string; name: string; monthly_budget_cop: number | null; force?: boolean }): void;
   (e: 'update-subcategory', id: string, payload: Partial<Subcategory>): void;
-  (e: 'create-template', payload: { category_id: string; subcategory_id: string | null; title: string; default_amount_cop: number; due_day: number }): void;
+  (e: 'create-template', payload: { category_id: string; subcategory_id: string | null; title: string; default_amount_cop: number; due_day: number; default_paid_by?: string }): void;
   (e: 'delete-template', id: string): void;
 }>();
 
@@ -47,12 +55,16 @@ const quickKind = ref<EntryKind>('variable_expense');
 const quickBudget = ref('');
 const quickColor = ref(CATEGORY_COLOR_SWATCHES[0]);
 const quickParentCatId = ref('');
+const quickAddToChecklist = ref(true);
+const quickDueDay = ref(10);
 
 // Standard Create Category form
 const newCatName = ref('');
 const newCatKind = ref<EntryKind>('variable_expense');
 const newCatBudget = ref('');
 const newCatColor = ref(CATEGORY_COLOR_SWATCHES[0]);
+const newCatAddToChecklist = ref(true);
+const newCatDueDay = ref(10);
 
 // Inline Subcategory drafts
 const subDraftName = ref<Record<string, string>>({});
@@ -179,12 +191,15 @@ async function submitQuickCreate(force = false) {
 
   const budgetVal = parseCopInput(quickBudget.value);
   if (quickTab.value === 'category') {
+    const isBase = effectiveQuickKind.value === 'base_expense';
     emit('create-category', {
       name,
       kind: effectiveQuickKind.value,
       color: quickColor.value,
       monthly_budget_cop: budgetVal > 0 ? budgetVal : null,
       force,
+      add_to_checklist: isBase && quickAddToChecklist.value,
+      due_day: Math.min(31, Math.max(1, Number(quickDueDay.value) || 10)),
     });
   } else {
     const targetCatId = selectedQuickParentId.value;
@@ -232,6 +247,8 @@ async function submitCategory() {
     color: newCatColor.value,
     monthly_budget_cop: budgetVal > 0 ? budgetVal : null,
     force,
+    add_to_checklist: newCatKind.value === 'base_expense' && newCatAddToChecklist.value,
+    due_day: Math.min(31, Math.max(1, Number(newCatDueDay.value) || 10)),
   });
   newCatName.value = '';
   newCatBudget.value = '';
@@ -444,6 +461,26 @@ function submitTemplate() {
             <span>Muy parecida a <strong>"{{ newCatDupCheck.similar[0].name }}"</strong>. Verifica que no sea un duplicado.</span>
           </div>
 
+          <div
+            v-if="newCatKind === 'base_expense'"
+            class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#FFF6F2] border border-[#FFD9C8] px-3.5 py-2.5 text-xs"
+          >
+            <label class="inline-flex items-center gap-2 font-semibold text-[#191C1F] cursor-pointer">
+              <input type="checkbox" v-model="newCatAddToChecklist" class="accent-[#FF692D] w-4 h-4 rounded" />
+              <span>Incluir también en la lista de <strong>Gastos Base</strong> cada mes</span>
+            </label>
+            <div v-if="newCatAddToChecklist" class="inline-flex items-center gap-1.5">
+              <span class="text-[11px] font-semibold text-[#606770]">Día de pago:</span>
+              <input
+                type="number"
+                min="1"
+                max="31"
+                v-model.number="newCatDueDay"
+                class="w-16 px-2 py-1 text-xs font-bold tabular-nums bg-white border border-[#E2E5EA] rounded-lg"
+              />
+            </div>
+          </div>
+
           <div class="flex items-center gap-2">
             <span class="text-[11px] font-semibold text-[#7A828E]">Color:</span>
             <button
@@ -476,7 +513,27 @@ function submitTemplate() {
                 <span class="w-3 h-3 rounded-full" :style="{ backgroundColor: cat.color }" />
                 <span class="text-sm font-bold text-[#191C1F]">{{ cat.name }}</span>
               </div>
-              <div class="flex items-center gap-2">
+              <div
+            v-if="newCatKind === 'base_expense'"
+            class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#FFF6F2] border border-[#FFD9C8] px-3.5 py-2.5 text-xs"
+          >
+            <label class="inline-flex items-center gap-2 font-semibold text-[#191C1F] cursor-pointer">
+              <input type="checkbox" v-model="newCatAddToChecklist" class="accent-[#FF692D] w-4 h-4 rounded" />
+              <span>Incluir también en la lista de <strong>Gastos Base</strong> cada mes</span>
+            </label>
+            <div v-if="newCatAddToChecklist" class="inline-flex items-center gap-1.5">
+              <span class="text-[11px] font-semibold text-[#606770]">Día de pago:</span>
+              <input
+                type="number"
+                min="1"
+                max="31"
+                v-model.number="newCatDueDay"
+                class="w-16 px-2 py-1 text-xs font-bold tabular-nums bg-white border border-[#E2E5EA] rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
                 <button
                   v-if="cat.kind === 'base_expense' || cat.kind === 'variable_expense'"
                   type="button"
@@ -626,6 +683,26 @@ function submitTemplate() {
               >
                 <Plus class="w-3.5 h-3.5" /> Agregar "{{ searchTrimmed }}"
               </button>
+
+              <div
+                v-if="effectiveQuickKind === 'base_expense'"
+                class="sm:col-span-12 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white border border-[#FFE0D1] px-3 py-2 text-xs"
+              >
+                <label class="inline-flex items-center gap-2 font-semibold text-[#191C1F] cursor-pointer">
+                  <input type="checkbox" v-model="quickAddToChecklist" class="accent-[#FF692D] w-4 h-4 rounded" />
+                  <span>Incluir también en <strong>Gastos Base</strong> cada mes</span>
+                </label>
+                <div v-if="quickAddToChecklist" class="inline-flex items-center gap-1.5">
+                  <span class="text-[11px] font-semibold text-[#606770]">Día:</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max="31"
+                    v-model.number="quickDueDay"
+                    class="w-16 px-2 py-1 text-xs font-bold tabular-nums bg-[#F8F9FB] border border-[#E2E5EA] rounded-lg"
+                  />
+                </div>
+              </div>
 
               <div class="sm:col-span-12 flex items-center gap-2 pt-0.5">
                 <span class="text-[11px] font-semibold text-[#7A828E]">Color:</span>
