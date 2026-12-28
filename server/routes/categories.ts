@@ -1,0 +1,123 @@
+import {
+  CreateCategorySchema,
+  CreateSubcategorySchema,
+  UpdateCategorySchema,
+  UpdateSubcategorySchema,
+  type Category,
+  type Subcategory,
+} from '@shared/types';
+import { generateId } from '../crypto';
+import { errorResponse, json, parseJsonBody } from '../http';
+import { scheduleAutoBackup } from '../backup';
+
+export async function handleCreateCategory(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext
+): Promise<Response> {
+  const parsed = await parseJsonBody(request, CreateCategorySchema);
+  if (!parsed.ok) return parsed.response;
+  const d = parsed.data;
+  const id = generateId('cat');
+
+  await env.DB.prepare(
+    `INSERT INTO categories (id, name, kind, icon, color, monthly_budget_cop, sort_order, is_archived)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 0)`
+  )
+    .bind(id, d.name, d.kind, d.icon, d.color, d.monthly_budget_cop ?? null, d.sort_order)
+    .run();
+
+  const cat = await env.DB.prepare(`SELECT * FROM categories WHERE id = ?`).bind(id).first<Category>();
+  scheduleAutoBackup(env, ctx);
+  return json({ category: cat }, 201);
+}
+
+export async function handleUpdateCategory(
+  id: string,
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext
+): Promise<Response> {
+  const existing = await env.DB.prepare(`SELECT * FROM categories WHERE id = ?`).bind(id).first<Category>();
+  if (!existing) return errorResponse('Categoría no encontrada.', 404);
+
+  const parsed = await parseJsonBody(request, UpdateCategorySchema);
+  if (!parsed.ok) return parsed.response;
+  const d = parsed.data;
+
+  await env.DB.prepare(
+    `UPDATE categories
+     SET name = ?, kind = ?, icon = ?, color = ?, monthly_budget_cop = ?, sort_order = ?, is_archived = ?
+     WHERE id = ?`
+  )
+    .bind(
+      d.name ?? existing.name,
+      d.kind ?? existing.kind,
+      d.icon ?? existing.icon,
+      d.color ?? existing.color,
+      d.monthly_budget_cop !== undefined ? d.monthly_budget_cop : existing.monthly_budget_cop,
+      d.sort_order ?? existing.sort_order,
+      d.is_archived ?? existing.is_archived,
+      id
+    )
+    .run();
+
+  const updated = await env.DB.prepare(`SELECT * FROM categories WHERE id = ?`).bind(id).first<Category>();
+  scheduleAutoBackup(env, ctx);
+  return json({ category: updated });
+}
+
+export async function handleCreateSubcategory(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext
+): Promise<Response> {
+  const parsed = await parseJsonBody(request, CreateSubcategorySchema);
+  if (!parsed.ok) return parsed.response;
+  const d = parsed.data;
+
+  const cat = await env.DB.prepare(`SELECT id FROM categories WHERE id = ?`).bind(d.category_id).first();
+  if (!cat) return errorResponse('La categoría padre no existe.', 404);
+
+  const id = generateId('sub');
+  await env.DB.prepare(
+    `INSERT INTO subcategories (id, category_id, name, monthly_budget_cop, sort_order, is_archived)
+     VALUES (?, ?, ?, ?, ?, 0)`
+  )
+    .bind(id, d.category_id, d.name, d.monthly_budget_cop ?? null, d.sort_order)
+    .run();
+
+  const sub = await env.DB.prepare(`SELECT * FROM subcategories WHERE id = ?`).bind(id).first<Subcategory>();
+  scheduleAutoBackup(env, ctx);
+  return json({ subcategory: sub }, 201);
+}
+
+export async function handleUpdateSubcategory(
+  id: string,
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext
+): Promise<Response> {
+  const existing = await env.DB.prepare(`SELECT * FROM subcategories WHERE id = ?`).bind(id).first<Subcategory>();
+  if (!existing) return errorResponse('Subcategoría no encontrada.', 404);
+
+  const parsed = await parseJsonBody(request, UpdateSubcategorySchema);
+  if (!parsed.ok) return parsed.response;
+  const d = parsed.data;
+
+  await env.DB.prepare(
+    `UPDATE subcategories SET name = ?, monthly_budget_cop = ?, sort_order = ?, is_archived = ? WHERE id = ?`
+  )
+    .bind(
+      d.name ?? existing.name,
+      d.monthly_budget_cop !== undefined ? d.monthly_budget_cop : existing.monthly_budget_cop,
+      d.sort_order ?? existing.sort_order,
+      d.is_archived ?? existing.is_archived,
+      id
+    )
+    .run();
+
+  const updated = await env.DB.prepare(`SELECT * FROM subcategories WHERE id = ?`).bind(id).first<Subcategory>();
+  scheduleAutoBackup(env, ctx);
+  return json({ subcategory: updated });
+}

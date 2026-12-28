@@ -1,0 +1,12 @@
+# Variables secretas de MesFlow (NO subir .dev.vars a Git)
+# Copia este archivo como .dev.vars para desarrollo local.
+
+# OAuth 2.0 de Google Cloud Console (permisos: openid, email, profile, https://www.googleapis.com/auth/drive.file)
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+
+# Clave aleatoria de 64 caracteres hex para cifrar el refresh_token de Google Drive y firmar cookies
+SESSION_SECRET=reemplaza-con-64-caracteres-hex-aleatorios
+
+# SOLO para desarrollo local (localhost / 127.0.0.1). NUNCA configurar en produccion.
+DEV_BYPASS_EMAIL=blenderparatodos@gmail.com

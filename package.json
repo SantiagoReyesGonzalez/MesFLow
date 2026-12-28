@@ -1,0 +1,35 @@
+{
+  "name": "mesflow",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "vue-tsc --noEmit",
+    "build": "vite build",
+    "types": "wrangler types",
+    "test": "vitest run",
+    "db:migrate:local": "wrangler d1 execute mesflow-db --local --file=./db/migrations/0001_init.sql",
+    "db:seed:local": "wrangler d1 execute mesflow-db --local --file=./db/seed.sql",
+    "db:setup:local": "npm run db:migrate:local && npm run db:seed:local",
+    "db:migrate:remote": "wrangler d1 execute mesflow-db --remote --file=./db/migrations/0001_init.sql",
+    "db:seed:remote": "wrangler d1 execute mesflow-db --remote --file=./db/seed.sql",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "dependencies": {
+    "lucide-vue-next": "^0.475.0",
+    "vue": "^3.5.13",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "1.72.0",
+    "@tailwindcss/vite": "^4.1.0",
+    "@vitejs/plugin-vue": "^5.2.1",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.8",
+    "vue-tsc": "^2.2.8",
+    "wrangler": "4.170.0"
+  }
+}
