@@ -159,6 +159,24 @@ export function computeMonthSummary(
   };
 }
 
+export function computeEffectiveCategoryBudget(
+  cat: Pick<Category, 'id' | 'monthly_budget_cop'>,
+  subcategories: Pick<Subcategory, 'category_id' | 'monthly_budget_cop' | 'is_archived'>[]
+): { budgetCop: number | null; fromSubcategories: boolean } {
+  let subSum = 0;
+  let budgetedCount = 0;
+  for (const sub of subcategories) {
+    if (sub.category_id === cat.id && sub.is_archived === 0 && sub.monthly_budget_cop !== null && sub.monthly_budget_cop > 0) {
+      subSum += sub.monthly_budget_cop;
+      budgetedCount++;
+    }
+  }
+  if (budgetedCount > 0) {
+    return { budgetCop: subSum, fromSubcategories: true };
+  }
+  return { budgetCop: cat.monthly_budget_cop, fromSubcategories: false };
+}
+
 /**
  * Detector de Fugas y Topes por Categoría y Subcategoría vs. Mes Anterior.
  */
@@ -214,7 +232,8 @@ export function computeCategoryLeaks(
     const projectedCop = spentCop + pendingCop;
     const prevMonthSpentCop = prevCat.get(cat.id) ?? 0;
     const deltaVsPrevCop = spentCop - prevMonthSpentCop;
-    const { budgetPct, alertLevel } = computeAlertLevel(projectedCop, cat.monthly_budget_cop);
+    const effective = computeEffectiveCategoryBudget(cat, subcategories);
+    const { budgetPct, alertLevel } = computeAlertLevel(projectedCop, effective.budgetCop);
 
     const catSubs: SubcategoryLeak[] = subcategories
       .filter((s) => s.category_id === cat.id && s.is_archived === 0)
@@ -246,7 +265,7 @@ export function computeCategoryLeaks(
       projectedCop,
       prevMonthSpentCop,
       deltaVsPrevCop,
-      budgetCop: cat.monthly_budget_cop,
+      budgetCop: effective.budgetCop,
       budgetPct,
       alertLevel,
       subcategories: catSubs,

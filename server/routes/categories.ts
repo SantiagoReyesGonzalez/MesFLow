@@ -11,6 +11,39 @@ import { generateId } from '../crypto';
 import { errorResponse, json, parseJsonBody } from '../http';
 import { scheduleAutoBackup } from '../backup';
 
+/**
+ * Keeps parent category monthly_budget_cop in sync with the sum of its active budgeted subcategories.
+ */
+async function syncCategoryBudgetFromSubcategories(
+  env: Env,
+  categoryId: string,
+  allowClearToNull = false
+): Promise<number | null | undefined> {
+  const row = await env.DB.prepare(
+    `SELECT COALESCE(SUM(monthly_budget_cop), 0) AS total, COUNT(*) AS cnt
+     FROM subcategories
+     WHERE category_id = ? AND is_archived = 0 AND monthly_budget_cop IS NOT NULL AND monthly_budget_cop > 0`
+  )
+    .bind(categoryId)
+    .first<{ total: number; cnt: number }>();
+
+  if (row && row.cnt > 0) {
+    await env.DB.prepare(`UPDATE categories SET monthly_budget_cop = ? WHERE id = ?`)
+      .bind(row.total, categoryId)
+      .run();
+    return row.total;
+  }
+
+  if (allowClearToNull) {
+    await env.DB.prepare(`UPDATE categories SET monthly_budget_cop = NULL WHERE id = ?`)
+      .bind(categoryId)
+      .run();
+    return null;
+  }
+
+  return undefined;
+}
+
 export async function handleCreateCategory(
   request: Request,
   env: Env,
@@ -159,9 +192,10 @@ export async function handleCreateSubcategory(
     .bind(id, d.category_id, d.name, d.monthly_budget_cop ?? null, d.sort_order)
     .run();
 
+  const categoryBudgetCop = await syncCategoryBudgetFromSubcategories(env, d.category_id, false);
   const sub = await env.DB.prepare(`SELECT * FROM subcategories WHERE id = ?`).bind(id).first<Subcategory>();
   scheduleAutoBackup(env, ctx);
-  return json({ subcategory: sub }, 201);
+  return json({ subcategory: sub, category_budget_cop: categoryBudgetCop }, 201);
 }
 
 export async function handleUpdateSubcategory(
@@ -189,7 +223,9 @@ export async function handleUpdateSubcategory(
     )
     .run();
 
+  const hadBudget = existing.monthly_budget_cop !== null && existing.monthly_budget_cop > 0;
+  const categoryBudgetCop = await syncCategoryBudgetFromSubcategories(env, existing.category_id, hadBudget);
   const updated = await env.DB.prepare(`SELECT * FROM subcategories WHERE id = ?`).bind(id).first<Subcategory>();
   scheduleAutoBackup(env, ctx);
-  return json({ subcategory: updated });
+  return json({ subcategory: updated, category_budget_cop: categoryBudgetCop });
 }

@@ -14,7 +14,7 @@ import {
   Trash2,
   X,
 } from 'lucide-vue-next';
-import { formatCop } from '@shared/finance';
+import { computeEffectiveCategoryBudget, formatCop } from '@shared/finance';
 import { findSpellingDuplicates, smartMatchList } from '@shared/fuzzy';
 import type { Category, EntryKind, RecurringTemplate, Subcategory } from '@shared/types';
 import { useDialog } from '../composables/useDialog';
@@ -294,6 +294,28 @@ async function submitSubcategory(catId: string) {
   subDraftBudget.value[catId] = '';
 }
 
+function effectiveBudget(cat: Category) {
+  return computeEffectiveCategoryBudget(cat, props.subcategories);
+}
+
+async function editSubBudget(cat: Category, sub: Subcategory) {
+  if (cat.kind !== 'base_expense' && cat.kind !== 'variable_expense') return;
+  const result = await dialog.promptAmount({
+    title: `Tope mensual · ${sub.name}`,
+    subtitle: `Pertenece a ${cat.name}. El tope de la categoría se recalculará automáticamente sumando todas sus subcategorías.`,
+    label: 'Nuevo tope mensual (COP)',
+    initialAmount: sub.monthly_budget_cop,
+    placeholder: 'Ej. 160.000',
+    confirmText: 'Guardar tope',
+    allowEmpty: true,
+    emptyActionLabel: 'Quitar tope',
+    accentColor: cat.color,
+    presets: [50_000, 100_000, 200_000, 500_000],
+  });
+  if (result === undefined) return;
+  emit('update-subcategory', sub.id, { monthly_budget_cop: result && result > 0 ? result : null });
+}
+
 async function editCatBudget(cat: Category) {
   const result = await dialog.promptAmount({
     title: `Tope mensual · ${cat.name}`,
@@ -513,36 +535,26 @@ function submitTemplate() {
                 <span class="w-3 h-3 rounded-full" :style="{ backgroundColor: cat.color }" />
                 <span class="text-sm font-bold text-[#191C1F]">{{ cat.name }}</span>
               </div>
-              <div
-            v-if="newCatKind === 'base_expense'"
-            class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#FFF6F2] border border-[#FFD9C8] px-3.5 py-2.5 text-xs"
-          >
-            <label class="inline-flex items-center gap-2 font-semibold text-[#191C1F] cursor-pointer">
-              <input type="checkbox" v-model="newCatAddToChecklist" class="accent-[#FF692D] w-4 h-4 rounded" />
-              <span>Incluir también en la lista de <strong>Gastos Base</strong> cada mes</span>
-            </label>
-            <div v-if="newCatAddToChecklist" class="inline-flex items-center gap-1.5">
-              <span class="text-[11px] font-semibold text-[#606770]">Día de pago:</span>
-              <input
-                type="number"
-                min="1"
-                max="31"
-                v-model.number="newCatDueDay"
-                class="w-16 px-2 py-1 text-xs font-bold tabular-nums bg-white border border-[#E2E5EA] rounded-lg"
-              />
-            </div>
-          </div>
-
-          <div class="flex items-center gap-2">
-                <button
-                  v-if="cat.kind === 'base_expense' || cat.kind === 'variable_expense'"
-                  type="button"
-                  @click="editCatBudget(cat)"
-                  class="group inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#F8F9FB] border border-[#E2E5EA] hover:border-[#FF692D] hover:bg-[#FFF5F0] hover:text-[#D94E18] text-[#191C1F] tabular-nums transition-all duration-150 hover:shadow-2xs active:scale-[0.98]"
-                >
-                  <span>Tope: {{ cat.monthly_budget_cop ? formatCop(cat.monthly_budget_cop) : 'Sin tope' }}</span>
-                  <Pencil class="w-3 h-3 text-[#9AA2AE] group-hover:text-[#FF692D] transition-colors" />
-                </button>
+              <div class="flex items-center gap-2">
+                <template v-if="cat.kind === 'base_expense' || cat.kind === 'variable_expense'">
+                  <div
+                    v-if="effectiveBudget(cat).fromSubcategories"
+                    title="Calculado automáticamente sumando los topes de sus subcategorías. Toca cualquier subcategoría para editar su tope."
+                    class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#F8F9FB] border border-[#E6E8EC] text-[#191C1F] tabular-nums"
+                  >
+                    <span>Tope: {{ formatCop(effectiveBudget(cat).budgetCop ?? 0) }}</span>
+                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700">Auto</span>
+                  </div>
+                  <button
+                    v-else
+                    type="button"
+                    @click="editCatBudget(cat)"
+                    class="group inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#F8F9FB] border border-[#E2E5EA] hover:border-[#FF692D] hover:bg-[#FFF5F0] hover:text-[#D94E18] text-[#191C1F] tabular-nums transition-all duration-150 hover:shadow-2xs active:scale-[0.98]"
+                  >
+                    <span>Tope: {{ cat.monthly_budget_cop ? formatCop(cat.monthly_budget_cop) : 'Sin tope' }}</span>
+                    <Pencil class="w-3 h-3 text-[#9AA2AE] group-hover:text-[#FF692D] transition-colors" />
+                  </button>
+                </template>
                 <button
                   type="button"
                   @click="confirmArchiveCategory(cat)"
@@ -565,10 +577,19 @@ function submitTemplate() {
                     : 'bg-[#F6F7F9] hover:bg-white border-[#E6E8EC] hover:border-[#CFD5DF] text-[#4A525D]'
                 "
               >
-                {{ sub.name }}
-                <span v-if="sub.monthly_budget_cop" class="text-[10px] text-[#8A929E] tabular-nums">
-                  ({{ formatCop(sub.monthly_budget_cop) }})
-                </span>
+                <button
+                  v-if="cat.kind === 'base_expense' || cat.kind === 'variable_expense'"
+                  type="button"
+                  @click="editSubBudget(cat, sub)"
+                  title="Toca para editar el tope de esta subcategoría"
+                  class="inline-flex items-center gap-1 hover:text-[#FF692D] transition-colors"
+                >
+                  <span>{{ sub.name }}</span>
+                  <span v-if="sub.monthly_budget_cop" class="text-[10px] text-[#8A929E] tabular-nums">
+                    ({{ formatCop(sub.monthly_budget_cop) }})
+                  </span>
+                </button>
+                <span v-else>{{ sub.name }}</span>
                 <button
                   type="button"
                   @click="emit('update-subcategory', sub.id, { is_archived: 1 })"

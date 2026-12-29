@@ -3,6 +3,7 @@ import {
   DEFAULT_GOALS,
   buildMonthlyHistory,
   computeCategoryLeaks,
+  computeEffectiveCategoryBudget,
   computeGoalsAndPockets,
   computeMonthSummary,
   defaultActivePeriod,
@@ -174,6 +175,25 @@ describe('MesFlow shared finance calculations', () => {
     expect(base.projectedCop).toBe(300_000); // 200k paid + 100k pending
     expect(base.alertLevel).toBe('ok');
     expect(leaks[0].id).toBe('c_food'); // Over-budget sorted first
+  });
+
+  it('derives category monthly budget automatically as the sum of active budgeted subcategories', () => {
+    const transport = makeCat({ id: 'c_tr', name: 'Transporte', kind: 'base_expense', monthly_budget_cop: 350_000 });
+    const subs = [
+      makeSub({ id: 's1', category_id: 'c_tr', name: 'GPS', monthly_budget_cop: 45_000 }),
+      makeSub({ id: 's2', category_id: 'c_tr', name: 'Transmilenio', monthly_budget_cop: 160_000 }),
+      makeSub({ id: 's3', category_id: 'c_tr', name: 'Archivada', monthly_budget_cop: 999_000, is_archived: 1 }),
+    ];
+    const eff = computeEffectiveCategoryBudget(transport, subs);
+    expect(eff.fromSubcategories).toBe(true);
+    expect(eff.budgetCop).toBe(205_000);
+
+    // Category without budgeted subcategories keeps its manual budget
+    const noSubBudget = computeEffectiveCategoryBudget(transport, [
+      makeSub({ id: 's4', category_id: 'c_tr', name: 'Sin tope', monthly_budget_cop: null }),
+    ]);
+    expect(noSubBudget.fromSubcategories).toBe(false);
+    expect(noSubBudget.budgetCop).toBe(350_000);
   });
 
   it('computes liquid vs property equity pockets and Chía 2031 progress', () => {
