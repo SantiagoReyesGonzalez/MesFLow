@@ -87,12 +87,18 @@ export function formatCop(amount: number): string {
 
 export function computeAlertLevel(
   projectedCop: number,
-  budgetCop: number | null
+  budgetCop: number | null,
+  kind: 'base_expense' | 'variable_expense' = 'variable_expense'
 ): { budgetPct: number | null; alertLevel: 'ok' | 'warning' | 'over' } {
   if (budgetCop === null || budgetCop <= 0) {
     return { budgetPct: null, alertLevel: 'ok' };
   }
   const pct = Math.round((projectedCop / budgetCop) * 100);
+  if (kind === 'base_expense') {
+    // Fixed base bills sitting at 80–100% of their own planned budget are normal, not a leak.
+    // Only alert when actual + pending strictly exceeds the monthly budget.
+    return { budgetPct: pct, alertLevel: projectedCop > budgetCop ? 'over' : 'ok' };
+  }
   if (projectedCop >= budgetCop) {
     return { budgetPct: pct, alertLevel: 'over' };
   }
@@ -232,8 +238,9 @@ export function computeCategoryLeaks(
     const projectedCop = spentCop + pendingCop;
     const prevMonthSpentCop = prevCat.get(cat.id) ?? 0;
     const deltaVsPrevCop = spentCop - prevMonthSpentCop;
+    const catKind = cat.kind as 'base_expense' | 'variable_expense';
     const effective = computeEffectiveCategoryBudget(cat, subcategories);
-    const { budgetPct, alertLevel } = computeAlertLevel(projectedCop, effective.budgetCop);
+    const { budgetPct, alertLevel } = computeAlertLevel(projectedCop, effective.budgetCop, catKind);
 
     const catSubs: SubcategoryLeak[] = subcategories
       .filter((s) => s.category_id === cat.id && s.is_archived === 0)
@@ -241,7 +248,7 @@ export function computeCategoryLeaks(
       .map((sub) => {
         const sSpent = curSub.get(sub.id) ?? 0;
         const sPrev = prevSub.get(sub.id) ?? 0;
-        const sAlert = computeAlertLevel(sSpent, sub.monthly_budget_cop);
+        const sAlert = computeAlertLevel(sSpent, sub.monthly_budget_cop, catKind);
         return {
           id: sub.id,
           name: sub.name,

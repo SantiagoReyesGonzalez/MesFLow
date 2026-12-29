@@ -196,6 +196,36 @@ describe('MesFlow shared finance calculations', () => {
     expect(noSubBudget.budgetCop).toBe(350_000);
   });
 
+  it('does not trigger false warning alerts for planned base expenses within 100% of budget', () => {
+    const edu = makeCat({ id: 'c_edu', name: 'Educación', kind: 'base_expense', monthly_budget_cop: 600_000 });
+    const pendingChecklist: ChecklistItem[] = [
+      {
+        id: 'ck_edu',
+        period_ym: '2027-01',
+        template_id: 'tpl_edu',
+        expected_amount_cop: 500_000, // 83% planned base expense
+        status: 'pending',
+        transaction_id: null,
+        updated_at: nowIso,
+        category_id: 'c_edu',
+      },
+    ];
+    const leaksOk = computeCategoryLeaks([edu], [], [], [], pendingChecklist);
+    expect(leaksOk[0].budgetPct).toBe(83);
+    expect(leaksOk[0].alertLevel).toBe('ok');
+
+    // Only triggers 'over' if projected strictly exceeds 600k
+    const leaksOver = computeCategoryLeaks(
+      [edu],
+      [],
+      [makeTx({ id: 'tx_extra', kind: 'base_expense', category_id: 'c_edu', amount_cop: 150_000 })],
+      [],
+      pendingChecklist
+    );
+    expect(leaksOver[0].projectedCop).toBe(650_000);
+    expect(leaksOver[0].alertLevel).toBe('over');
+  });
+
   it('computes liquid vs property equity pockets and Chía 2031 progress', () => {
     const pockets: SavingsPocket[] = [
       {

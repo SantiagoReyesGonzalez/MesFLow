@@ -181,6 +181,14 @@ const allocationBar = computed(() => {
 function toggleExpand(id: string) {
   expandedCat.value = expandedCat.value === id ? null : id;
 }
+
+function barSegments(spentCop: number, pendingCop: number, budgetCop: number | null) {
+  if (!budgetCop || budgetCop <= 0) return { paidPct: 0, pendingPct: 0 };
+  const paidPct = Math.min(100, Math.round((spentCop / budgetCop) * 100));
+  const totalPct = Math.min(100, Math.round(((spentCop + pendingCop) / budgetCop) * 100));
+  const pendingPct = Math.max(0, totalPct - paidPct);
+  return { paidPct, pendingPct };
+}
 </script>
 
 <template>
@@ -542,7 +550,10 @@ function toggleExpand(id: string) {
                         / {{ formatCop(cat.budgetCop) }}
                       </span>
                     </div>
-                    <div class="flex items-center justify-end gap-2 text-[11px] tabular-nums">
+                    <div class="flex items-center justify-end gap-2 text-[11px] tabular-nums flex-wrap">
+                      <span v-if="cat.pendingCop > 0" class="text-[#7A828E] font-medium">
+                        Pend. {{ formatCop(cat.pendingCop) }} ·
+                      </span>
                       <span
                         v-if="cat.budgetCop"
                         class="font-semibold"
@@ -557,7 +568,7 @@ function toggleExpand(id: string) {
                         {{
                           cat.projectedCop > cat.budgetCop
                             ? `Pasado ${formatCop(cat.projectedCop - cat.budgetCop)}`
-                            : `Quedan ${formatCop(cat.budgetCop - cat.projectedCop)}`
+                            : `Libres ${formatCop(cat.budgetCop - cat.projectedCop)}`
                         }}
                       </span>
                       <span
@@ -579,9 +590,10 @@ function toggleExpand(id: string) {
               </div>
 
               <div v-if="cat.budgetCop" class="space-y-1">
-                <div class="h-1.5 bg-[#EFEFF2] rounded-full overflow-hidden">
+                <div class="h-1.5 bg-[#EFEFF2] rounded-full overflow-hidden flex">
                   <div
-                    class="h-full rounded-full transition-all duration-300"
+                    v-if="barSegments(cat.spentCop, cat.pendingCop, cat.budgetCop).paidPct > 0"
+                    class="h-full transition-all duration-300"
                     :class="
                       cat.alertLevel === 'over'
                         ? 'bg-rose-500'
@@ -589,11 +601,22 @@ function toggleExpand(id: string) {
                           ? 'bg-amber-500'
                           : 'bg-emerald-500'
                     "
-                    :style="{ width: `${Math.min(100, cat.budgetPct ?? 0)}%` }"
+                    :style="{ width: `${barSegments(cat.spentCop, cat.pendingCop, cat.budgetCop).paidPct}%` }"
+                  />
+                  <div
+                    v-if="barSegments(cat.spentCop, cat.pendingCop, cat.budgetCop).pendingPct > 0"
+                    class="h-full transition-all duration-300"
+                    :class="cat.alertLevel === 'over' ? 'bg-rose-300' : 'bg-[#CBD5E1]'"
+                    :style="{ width: `${barSegments(cat.spentCop, cat.pendingCop, cat.budgetCop).pendingPct}%` }"
+                    title="Recibos base pendientes programados"
                   />
                 </div>
-                <div v-if="cat.pendingCop > 0" class="text-[10px] text-[#7A828E]">
-                  Incluye {{ formatCop(cat.pendingCop) }} en recibos pendientes del mes ({{ cat.budgetPct }}% proyectado)
+                <div v-if="cat.pendingCop > 0" class="flex items-center justify-between text-[10px] text-[#7A828E]">
+                  <span>
+                    Pagado: <strong class="text-[#4F5662] tabular-nums">{{ formatCop(cat.spentCop) }}</strong>
+                    · Recibos pendientes: <strong class="text-[#4F5662] tabular-nums">{{ formatCop(cat.pendingCop) }}</strong>
+                  </span>
+                  <span class="tabular-nums font-semibold">{{ cat.budgetPct }}% comprometido</span>
                 </div>
               </div>
             </button>
