@@ -540,10 +540,9 @@ function submitTemplate() {
                   <div
                     v-if="effectiveBudget(cat).fromSubcategories"
                     title="Calculado automáticamente sumando los topes de sus subcategorías. Toca cualquier subcategoría para editar su tope."
-                    class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#F8F9FB] border border-[#E6E8EC] text-[#191C1F] tabular-nums"
+                    class="inline-flex items-center text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#F8F9FB] border border-[#E6E8EC] text-[#191C1F] tabular-nums"
                   >
                     <span>Tope: {{ formatCop(effectiveBudget(cat).budgetCop ?? 0) }}</span>
-                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700">Auto</span>
                   </div>
                   <button
                     v-else
