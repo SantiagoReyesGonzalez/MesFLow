@@ -11,6 +11,7 @@ import {
 import { generateId } from '../crypto';
 import { errorResponse, json, parseJsonBody } from '../http';
 import { scheduleAutoBackup } from '../backup';
+import { syncCategoryBudgetFromSubcategories } from './categories';
 
 async function resolvePlanStartYm(env: Env, provided?: string): Promise<string> {
   if (provided) return provided;
@@ -197,12 +198,27 @@ export async function handleCreateTemplate(
   const d = parsed.data;
   const id = generateId('tpl');
 
-  await env.DB.prepare(
-    `INSERT INTO recurring_templates (id, category_id, subcategory_id, title, default_amount_cop, due_day, default_paid_by, is_active, sort_order)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  )
-    .bind(id, d.category_id, d.subcategory_id ?? null, d.title, d.default_amount_cop, d.due_day, d.default_paid_by, d.is_active, d.sort_order)
-    .run();
+  const tplStmts: D1PreparedStatement[] = [
+    env.DB.prepare(
+      `INSERT INTO recurring_templates (id, category_id, subcategory_id, title, default_amount_cop, due_day, default_paid_by, is_active, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(id, d.category_id, d.subcategory_id ?? null, d.title, d.default_amount_cop, d.due_day, d.default_paid_by, d.is_active, d.sort_order),
+  ];
+
+  // Keep linked subcategory budget in sync if creating a recurring bill with an amount
+  if (d.subcategory_id && d.default_amount_cop > 0) {
+    tplStmts.push(
+      env.DB.prepare(`UPDATE subcategories SET monthly_budget_cop = ? WHERE id = ?`).bind(
+        d.default_amount_cop,
+        d.subcategory_id
+      )
+    );
+  }
+
+  await env.DB.batch(tplStmts);
+  if (d.subcategory_id && d.default_amount_cop > 0) {
+    await syncCategoryBudgetFromSubcategories(env, d.category_id, false);
+  }
 
   const tpl = await env.DB.prepare(`SELECT * FROM recurring_templates WHERE id = ?`).bind(id).first<RecurringTemplate>();
   scheduleAutoBackup(env, ctx);
@@ -223,15 +239,18 @@ export async function handleUpdateTemplate(
   const d = parsed.data;
 
   const newAmount = d.default_amount_cop ?? existing.default_amount_cop;
-  await env.DB.batch([
+  const nextCatId = d.category_id ?? existing.category_id;
+  const nextSubId = d.subcategory_id !== undefined ? d.subcategory_id : existing.subcategory_id;
+
+  const updateStmts: D1PreparedStatement[] = [
     env.DB.prepare(
       `UPDATE recurring_templates
        SET category_id = ?, subcategory_id = ?, title = ?, default_amount_cop = ?,
            due_day = ?, default_paid_by = ?, is_active = ?, sort_order = ?
        WHERE id = ?`
     ).bind(
-      d.category_id ?? existing.category_id,
-      d.subcategory_id !== undefined ? d.subcategory_id : existing.subcategory_id,
+      nextCatId,
+      nextSubId,
       d.title ?? existing.title,
       newAmount,
       d.due_day ?? existing.due_day,
@@ -244,7 +263,23 @@ export async function handleUpdateTemplate(
     env.DB.prepare(
       `UPDATE monthly_checklist SET expected_amount_cop = ? WHERE template_id = ? AND status = 'pending'`
     ).bind(newAmount, id),
-  ]);
+  ];
+
+  // Bidirectional sync: keep the linked subcategory's monthly budget matching the fixed bill amount
+  if (nextSubId && newAmount > 0) {
+    updateStmts.push(
+      env.DB.prepare(`UPDATE subcategories SET monthly_budget_cop = ? WHERE id = ?`).bind(newAmount, nextSubId)
+    );
+  }
+
+  await env.DB.batch(updateStmts);
+
+  if (nextSubId && newAmount > 0) {
+    await syncCategoryBudgetFromSubcategories(env, nextCatId, false);
+    if (existing.category_id !== nextCatId) {
+      await syncCategoryBudgetFromSubcategories(env, existing.category_id, false);
+    }
+  }
 
   const updated = await env.DB.prepare(`SELECT * FROM recurring_templates WHERE id = ?`).bind(id).first<RecurringTemplate>();
   scheduleAutoBackup(env, ctx);

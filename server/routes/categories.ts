@@ -14,7 +14,7 @@ import { scheduleAutoBackup } from '../backup';
 /**
  * Keeps parent category monthly_budget_cop in sync with the sum of its active budgeted subcategories.
  */
-async function syncCategoryBudgetFromSubcategories(
+export async function syncCategoryBudgetFromSubcategories(
   env: Env,
   categoryId: string,
   allowClearToNull = false
@@ -211,17 +211,40 @@ export async function handleUpdateSubcategory(
   if (!parsed.ok) return parsed.response;
   const d = parsed.data;
 
-  await env.DB.prepare(
-    `UPDATE subcategories SET name = ?, monthly_budget_cop = ?, sort_order = ?, is_archived = ? WHERE id = ?`
-  )
-    .bind(
-      d.name ?? existing.name,
-      d.monthly_budget_cop !== undefined ? d.monthly_budget_cop : existing.monthly_budget_cop,
-      d.sort_order ?? existing.sort_order,
-      d.is_archived ?? existing.is_archived,
-      id
-    )
-    .run();
+  const nextBudget = d.monthly_budget_cop !== undefined ? d.monthly_budget_cop : existing.monthly_budget_cop;
+  const nextArchived = d.is_archived ?? existing.is_archived;
+
+  const stmts: D1PreparedStatement[] = [
+    env.DB.prepare(
+      `UPDATE subcategories SET name = ?, monthly_budget_cop = ?, sort_order = ?, is_archived = ? WHERE id = ?`
+    ).bind(d.name ?? existing.name, nextBudget, d.sort_order ?? existing.sort_order, nextArchived, id),
+  ];
+
+  // Bidirectional sync with any recurring fixed bill linked to this subcategory
+  if (nextArchived === 1) {
+    stmts.push(
+      env.DB.prepare(`UPDATE recurring_templates SET is_active = 0 WHERE subcategory_id = ?`).bind(id),
+      env.DB.prepare(
+        `DELETE FROM monthly_checklist
+         WHERE status = 'pending'
+           AND template_id IN (SELECT id FROM recurring_templates WHERE subcategory_id = ?)`
+      ).bind(id)
+    );
+  } else if (d.monthly_budget_cop !== undefined && d.monthly_budget_cop !== null && d.monthly_budget_cop > 0) {
+    stmts.push(
+      env.DB.prepare(
+        `UPDATE recurring_templates SET default_amount_cop = ? WHERE subcategory_id = ? AND is_active = 1`
+      ).bind(d.monthly_budget_cop, id),
+      env.DB.prepare(
+        `UPDATE monthly_checklist
+         SET expected_amount_cop = ?
+         WHERE status = 'pending'
+           AND template_id IN (SELECT id FROM recurring_templates WHERE subcategory_id = ? AND is_active = 1)`
+      ).bind(d.monthly_budget_cop, id)
+    );
+  }
+
+  await env.DB.batch(stmts);
 
   const hadBudget = existing.monthly_budget_cop !== null && existing.monthly_budget_cop > 0;
   const categoryBudgetCop = await syncCategoryBudgetFromSubcategories(env, existing.category_id, hadBudget);
